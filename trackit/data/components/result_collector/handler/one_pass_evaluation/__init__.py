@@ -119,7 +119,7 @@ class EvaluationResultPersistenceWithOPEMetrics_ProgressAware:
                                                     evaluation_result.groundtruth_object_existence_flag,
                                                     evaluation_result.time_cost)
 
-            print(f'{evaluation_result.sequence_info.sequence_name}: success {metrics.success_score:.04f}, prec {metrics.precision_score:.04f}, norm_pre {metrics.normalized_precision_score:.04f}')
+            print(f'{evaluation_result.sequence_info.sequence_name}: success {metrics.success_score:.04f}, prec {metrics.precision_score:.04f}, norm_pre {metrics.normalized_precision_score:.04f}\n', end='')
 
             repeat_index = evaluation_progress.repeat_index
             if evaluation_progress.this_dataset.total_repeat_times == 1:
