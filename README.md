@@ -137,7 +137,7 @@ TNL2K_TEST
 ...
 ```
 #### Prepare ```consts.yaml```
-Copy ```consts.template.yaml``` as ```consts.yaml``` and fill in the paths.
+Copy ```consts.yaml.template``` as ```consts.yaml``` (the first run does this if it is missing) and fill in the paths.
 ```yaml
 LaSOT_PATH: '/path/to/lasot'
 LaSOT_Extension_PATH: '/path/to/lasot_ext'
@@ -212,7 +212,7 @@ You can use the analysis scripts in pytracking derived codebase to re-calculate 
 #### TrackingNet evaluation
 Once the full evaluation is done, result files are saved in ```/path/to/output/run_id/eval/epoch_{last}/TrackingNet-test.zip```.
 
-Submit this file to the [TrackingNet evaluation server](https://tracking-net.org/) to get the result of TrackingNet test split.
+Submit this file to the [TrackingNet evaluation server](https://www.codabench.org/competitions/13665/) to get the result of TrackingNet test split.
 
 ### Train and evaluate with GOT-10k dataset
 ```shell
