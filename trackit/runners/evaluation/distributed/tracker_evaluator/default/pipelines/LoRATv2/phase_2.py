@@ -213,7 +213,7 @@ class LoRATv2_Phase_2_TrackingPipeline(TrackingPipeline):
                 cropping_parameter_provider = self.all_tracking_task_contexts[task.id].curation_parameter_provider
 
                 template_image_mean = self.all_tracking_template_image_mean_cache.get(task.id)
-                curation_parameter = cropping_parameter_provider.get(np.array(self.curated_dynamic_reference_image_cache),
+                curation_parameter = cropping_parameter_provider.get(np.array(self.curated_dynamic_reference_image_size),
                                                                      self.dynamic_reference_frame_cropping_area_factor)
 
                 _, _, curation_parameter = \
