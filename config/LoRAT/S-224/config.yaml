@@ -1,4 +1,4 @@
 !combine
 __base__: !include "../B-224/config.yaml"
 __mixin__:
-  - !include "../_mixin/small_224.yaml"
+  - !include "../_mixin/small.yaml"
