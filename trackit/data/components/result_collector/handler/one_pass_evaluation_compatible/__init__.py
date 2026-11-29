@@ -269,6 +269,8 @@ class EvaluationResultPersistenceWithOPEMetrics_LiveFeed:
             assert evaluation_result.sequence_info.dataset_full_name is not None
             assert evaluation_result.sequence_info.sequence_name is not None
             predicted_target_bounding_boxes = evaluation_result.output_box
+            if self._rasterize_bbox:
+                predicted_target_bounding_boxes = bbox_rasterize(predicted_target_bounding_boxes)
             metrics, frames_iou = \
                 compute_one_pass_evaluation_metrics(evaluation_result.sequence_info.dataset_name,
                                                     predicted_target_bounding_boxes,
