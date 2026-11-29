@@ -33,6 +33,7 @@ def build_evaluation_result_collector(result_collector_config: dict, build_conte
         lambda epoch, is_train: result_collector.on_epoch_begin())
     build_context.services.event.register_on_epoch_end_event_listener(
         lambda epoch, is_train: result_collector.on_epoch_end())
+    build_context.services.event.register_on_stop_event_listener(lambda: result_collector.on_stop())
     build_context.services.batch_collective_communication.gather.register(
         result_collector.distributed_prepare_gathering, result_collector.distributed_on_gathered, dst_rank=0)
     return result_collector

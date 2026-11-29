@@ -3,6 +3,7 @@ import itertools
 from dataclasses import dataclass
 from tabulate import tabulate
 
+from trackit.miscellanies.call_all_as_nested_finally import call_all_as_nested_finally
 from trackit.miscellanies.torch.distributed import is_rank_0_process
 from trackit.core.runtime.metric_logger import get_current_metric_logger, get_current_local_metric_logger
 from trackit.core.runtime.context.epoch import get_current_epoch_context
@@ -78,9 +79,7 @@ class EvaluationResultCollector:
         return metrics
 
     def finalize(self):
-        for handlers in self._dispatcher.values():
-            for handler in handlers:
-                handler.close()
+        call_all_as_nested_finally([handler.close for handlers in self._dispatcher.values() for handler in handlers])
 
 
 @dataclass(frozen=True)
@@ -183,7 +182,15 @@ class EvaluationResultCollector_RuntimeIntegration(MainProcessDataPipeline):
     def on_epoch_end(self):
         assert len(self._local_cache) == 0
         if is_rank_0_process():
-            self._collector.finalize()
-            print_metrics(self._collector.get_metrics(), self._log_summary)
+            collector = self._collector
             del self._collector
             del self._duplication_check
+            collector.finalize()
+            print_metrics(collector.get_metrics(), self._log_summary)
+
+    def on_stop(self):
+        if is_rank_0_process() and hasattr(self, '_collector'):
+            collector = self._collector
+            del self._collector
+            del self._duplication_check
+            collector.finalize()

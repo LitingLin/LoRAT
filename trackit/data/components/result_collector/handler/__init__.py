@@ -25,25 +25,27 @@ class EvaluationResultHandlerAsyncWrapper:
         self._run_async = run_async
         self._background_worker: Optional[SimpleWorker] = None
         self._metric_seen_index = None
+        self._closed = False
 
     def accept(self, results: Sequence[SequenceEvaluationResult_SOT], traced_progresses: Sequence[EvaluationProgress]):
         if self._instance is None:
             self._instance = self._cls(*self._args)
             self._metric_seen_index = 0
-            if self._run_async:
-                self._background_worker = SimpleWorker()
-                self._background_worker.start()
+            if self._run_async:  # the handler's close() runs on the worker thread too, after its accept() calls
+                self._background_worker = SimpleWorker(finalizer=self._instance.close)
 
-        if self._run_async:
+        if self._background_worker is not None:
             self._background_worker.submit(self._instance.accept, results, traced_progresses)
         else:
             self._instance.accept(results, traced_progresses)
 
     def close(self):
-        if self._instance is not None:
-            if self._run_async:
+        if self._instance is not None and not self._closed:
+            self._closed = True
+            if self._background_worker is not None:
                 self._background_worker.close()
-            self._instance.close()
+            else:  # sync mode, or a worker that could not be started
+                self._instance.close()
 
     def get_unseen_metrics(self) -> Optional[Sequence[Tuple[str, float]]]:
         if self._instance is None:
