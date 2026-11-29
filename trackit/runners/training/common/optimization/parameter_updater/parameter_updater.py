@@ -88,7 +88,7 @@ class ParameterUpdater_WithAMPSupport:
         optimizer: torch.optim.Optimizer, 
         create_graph: bool = False, 
         update_grad: bool = True
-    ) -> tuple[float, Optional[float]]:
+    ) -> tuple[Optional[float], Optional[float]]:
         loss = self._grad_scaler.scale(loss)
         with self._autograd_context():
             loss.backward(create_graph=create_graph)
@@ -106,7 +106,8 @@ class ParameterUpdater_WithAMPSupport:
                 norm = ampscaler_get_grad_norm(
                     _get_params_from_optimizer_grouped_params(optimizer)
                 ).item()
-        return self._grad_scaler.get_scale(), norm
+        loss_scale = self._grad_scaler.get_scale() if self._grad_scaler.is_enabled() else None
+        return loss_scale, norm
 
     def step(self, optimizer, update_grad=True):
         if update_grad:
