@@ -5,12 +5,13 @@ from trackit.datasets.SOT.constructor import SingleObjectTrackingDatasetConstruc
 
 def _get_sequence_info_list(split: str):
     if split == 'OTB50':
+        # TB-50, from https://github.com/jwlim/tracker_benchmark data/tb_50.txt
         sequence_names = ["Basketball", "Biker", "Bird1", "BlurBody", "BlurCar2", "BlurFace", "BlurOwl", "Bolt", "Box",
                           "Car1", "Car4", "CarDark", "CarScale", "ClifBar", "Couple", "Crowds", "David", "Deer",
-                          "Diving", "DragonBaby", "Dudek", "Football", "Freeman4", "Girl", "Human3", "Human4", "Human6",
-                          "Human9", "Ironman", "Jump", "Jumping", "Liquor", "Matrix", "MotorRolling", "Panda",
-                          "RedTeam", "Shaking", "Singer2", "Skating1", "Skating2", "Skiing", "Soccer", "Surfer",
-                          "Sylvester", "Tiger2", "Trellis", "Walking", "Walking2", "Woman"]
+                          "Diving", "DragonBaby", "Dudek", "Football", "Freeman4", "Girl", "Human3", "Human4_2",
+                          "Human6", "Human9", "Ironman", "Jump", "Jumping", "Liquor", "Matrix", "MotorRolling", "Panda",
+                          "RedTeam", "Shaking", "Singer2", "Skating1", "Skating2_1", "Skating2_2", "Skiing", "Soccer",
+                          "Surfer", "Sylvester", "Tiger2", "Trellis", "Walking", "Walking2", "Woman"]
     elif split == 'OTB100' or split == 'OTB2015':
         sequence_names = ["Basketball", "Biker", "Bird1", "Bird2", "BlurBody", "BlurCar1", "BlurCar2", "BlurCar3",
                           "BlurCar4", "BlurFace", "BlurOwl", "Board", "Bolt", "Bolt2", "Box", "Boy", "Car1", "Car2",
