@@ -31,10 +31,11 @@ class TrackingNetResultFileWriter:
                 self._zip_files[repeat_index] = zipfile.ZipFile(zip_file_path, 'w', zipfile.ZIP_DEFLATED)
                 self._duplication_check[repeat_index] = set()
             zip_file = self._zip_files[repeat_index]
-            assert (tracker_name, sequence_name) not in self._duplication_check[repeat_index], "duplicated sequence name detected"
-            self._duplication_check[repeat_index].add((tracker_name, sequence_name))
-            zip_file.writestr('/'.join((tracker_name, sequence_name, f'{sequence_name}.txt')),
-                              result_file_content.getvalue())
+            # the TrackingNet test server (Codabench) reads <sequence>.txt at the root of the zip: one file per sequence,
+            # so one tracker per zip (the tracker name is not part of the path)
+            assert sequence_name not in self._duplication_check[repeat_index], "duplicated sequence name detected"
+            self._duplication_check[repeat_index].add(sequence_name)
+            zip_file.writestr(f'{sequence_name}.txt', result_file_content.getvalue())
 
     def close(self):
         for zip_file in self._zip_files.values():
