@@ -20,7 +20,7 @@ class EvaluationResultPersistence(EvaluationResultHandler):
             if evaluation_progress.this_dataset is not None:
                 if evaluation_progress.this_dataset.total_repeat_times == 1:
                     repeat_index = None
-            predicted_target_bounding_boxes = evaluation_result.groundtruth_box
+            predicted_target_bounding_boxes = evaluation_result.output_box
             if self._rasterize_bbox:
                 predicted_target_bounding_boxes = bbox_rasterize(predicted_target_bounding_boxes)
             dump_sequence_evaluation_result(self._folder_writer, self._tracker_name, repeat_index,
