@@ -285,8 +285,8 @@ class EvaluationResultPersistenceWithOPEMetrics_LiveFeed:
                                                                 evaluation_result.evaluated_frame_indices,
                                                                 evaluation_result.output_confidence,
                                                                 predicted_target_bounding_boxes,
-                                                                evaluation_result.groundtruth_box,
                                                                 evaluation_result.groundtruth_object_existence_flag,
+                                                                evaluation_result.groundtruth_box,
                                                                 evaluation_result.time_cost,
                                                                 frames_iou)
                 generate_sequence_one_pass_evaluation_report(folder_writer,
