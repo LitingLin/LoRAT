@@ -31,7 +31,7 @@ def _build_backbone(backbone_config: dict, load_pretrained=True, torch_jit_trace
                 hf_hub_http_reset_sessions = lambda : None
             else:
                 import huggingface_hub.utils._http
-                hf_hub_http_reset_sessions = huggingface_hub.utils._http.reset_sessions()
+                hf_hub_http_reset_sessions = huggingface_hub.utils._http.reset_sessions
             old_hf_hub_offline = huggingface_hub.constants.HF_HUB_OFFLINE
             if not old_hf_hub_offline:
                 huggingface_hub.constants.HF_HUB_OFFLINE = True
