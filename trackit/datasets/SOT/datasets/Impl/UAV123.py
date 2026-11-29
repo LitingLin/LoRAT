@@ -321,8 +321,8 @@ def construct_UAV123(constructor: SingleObjectTrackingDatasetConstructor, seed):
 
     constructor.set_total_number_of_sequences(len(sequence_info_list))
 
-    constructor.set_attribute('attribute short name', ('IV', 'SV', 'POC', 'FOC', 'OV', 'FM', 'CM', 'BC', 'SOB', 'ARC', 'VC', 'LR'))
-    constructor.set_attribute('attribute name', ('Illumination Variation', 'Scale Variation', 'Partial Occlusion', 'Full Occlusion', 'Out-of-View', 'Fast Motion', 'Camera Motion', 'Background Clutter', 'Similar Object', 'Aspect Ratio Change', 'Viewpoint Change', 'Low Resolution'))
+    constructor.set_attribute('attribute short name', ('SV', 'ARC', 'LR', 'FM', 'FOC', 'POC', 'OV', 'BC', 'IV', 'VC', 'CM', 'SOB'))
+    constructor.set_attribute('attribute name', ('Scale Variation', 'Aspect Ratio Change', 'Low Resolution', 'Fast Motion', 'Full Occlusion', 'Partial Occlusion', 'Out-of-View', 'Background Clutter', 'Illumination Variation', 'Viewpoint Change', 'Camera Motion', 'Similar Object'))
 
     for sequence_info in sequence_info_list:
         sequence_path = os.path.join(root_path, sequence_info['path'])
@@ -347,19 +347,20 @@ def construct_UAV123(constructor: SingleObjectTrackingDatasetConstructor, seed):
             sequence_constructor.set_name(sequence_info['name'])
             sequence_constructor.set_fps(sequence_info['fps'])
             '''
-            Sequence attributes:
-            IV   Illumination Variation: the illumination of the target changes significantly.
+            Sequence attributes, in the column order of the att files (perfPlot.m of the UAV123 toolkit, the table in
+            DatasetAnnotation.pdf):
             SV   Scale Variation: the ratio of initial and at least one subsequent bounding box is outside the range [0.5, 2].
-            POC  Partial Occlusion: the target is partially occluded.
-            FOC  Full Occlusion: the target is fully occluded.
-            OV   Out-of-View: some portion of the target leaves the view.
-            FM   Fast Motion: motion of the ground-truth bounding box is larger than 20 pixels between two consecutive frames.
-            CM   Camera Motion: abrupt motion of the camera.
-            BC   Background Clutter: the background near the target has similar appearance as the target.
-            SOB  Similar Object: there are objects of similar shape or same type near the target.
             ARC  Aspect Ratio Change: the fraction of ground-truth aspect ratio in the first frame and at least one subsequent frame is outside the range [0.5, 2].
-            VC   Viewpoint Change: viewpoint affects target appearance significantly.
             LR   Low Resolution: at least one ground-truth bounding box has less than 400 pixels.
+            FM   Fast Motion: motion of the ground-truth bounding box is larger than 20 pixels between two consecutive frames.
+            FOC  Full Occlusion: the target is fully occluded.
+            POC  Partial Occlusion: the target is partially occluded.
+            OV   Out-of-View: some portion of the target leaves the view.
+            BC   Background Clutter: the background near the target has similar appearance as the target.
+            IV   Illumination Variation: the illumination of the target changes significantly.
+            VC   Viewpoint Change: viewpoint affects target appearance significantly.
+            CM   Camera Motion: abrupt motion of the camera.
+            SOB  Similar Object: there are objects of similar shape or same type near the target.
             '''
             sequence_constructor.set_attribute('attributes', sequence_attr.tolist())
             sequence_frame_size = _sequence_frame_size[sequence_info['name']]
