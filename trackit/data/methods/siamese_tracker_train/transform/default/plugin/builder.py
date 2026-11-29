@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 import torch
 from trackit.core.runtime.build_context import BuildContext
@@ -22,9 +22,11 @@ def build_plugins(transform_config: dict, config: dict, build_context: BuildCont
 
 @dataclass(frozen=True)
 class PluginRegistrationHelper:
-    extra_transforms = []
-    extra_data_collators = []
-    extra_data_pipelines_on_main_process = []
+    # per instance: as unannotated class attributes these lists were shared by every build (train and val), so each
+    # data pipeline ran every plugin once per build
+    extra_transforms: list = field(default_factory=list)
+    extra_data_collators: list = field(default_factory=list)
+    extra_data_pipelines_on_main_process: list = field(default_factory=list)
 
     def register(self, transform: Optional[ExtraTransform] = None,
                  data_collator: Optional[ExtraTransform_DataCollector] = None,
