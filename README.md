@@ -34,7 +34,7 @@ Update codebase:
 - Initial support for DeepSpeed.
 - CPU inference enhancements.
 - MPS on macOS supported.
-- Compatibility with latest VOT Toolkit.
+- Compatibility with VOT Toolkit 0.7 (the latest version at the time).
 - Some minor bug fixes and code refactoring.
 
 [June 26, 2025]
@@ -231,8 +231,9 @@ Note that, as defined in ```config/LoRAT/_mixin/got10k.yaml```, we evaluate GOT-
 
 ## VOT toolkit integration
 ### Install VOT toolkit
+Use version 0.7.4: in 0.8.0, 0.8.1 and 0.9.0 the multistart experiments of the VOT2020 / VOT2022 short-term stacks fail.
 ```shell
-pip install vot-toolkit
+pip install vot-toolkit==0.7.4
 ```
 ### Download VOT dataset
 prepare the VOT dataset by running the following command:
