@@ -8,7 +8,7 @@ class VastTrack_Seed(BaseSeed):
                 root_path = self.get_path_from_config('VastTrack_TRAIN_PATH')
             if data_split == 'test':
                 root_path = self.get_path_from_config('VastTrack_TEST_PATH')
-        super().__init__('VastTrack', root_path, data_split, ('train', 'test'))
+        super().__init__('VastTrack', root_path, data_split, ('train', 'test'), version=1)
 
     def construct(self, constructor):
         from .Impl.VastTrack import construct_VastTrack
