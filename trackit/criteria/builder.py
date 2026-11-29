@@ -9,5 +9,8 @@ def build_criterion(criterion_config: dict, device: torch.device, dtype: torch.d
     elif criterion_config['type'] == 'SPMTrack':
         from .methods.SPMTrack.builder import build_SPMTrack_criteria
         return build_SPMTrack_criteria(criterion_config)
+    elif criterion_config['type'] == 'DTPTrack':
+        from .methods.DTPTrack.builder import build_DTPTrack_criteria
+        return build_DTPTrack_criteria(criterion_config)
     else:
         raise ValueError("unknown criterion type")

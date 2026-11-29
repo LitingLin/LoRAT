@@ -1,0 +1,13 @@
+!combine
+__base__: !include "../B-224/config.yaml"
+__mixin__:
+  - !include "../_mixin/large.yaml"
+  - !include "../_mixin/_378.yaml"
+  - - path: "name"
+      value: "DTPTrack/L-378"
+    - path: "run.num_epochs"
+      value: 180
+    - path: "run.data.eval.source.parameters"
+      value: !include "../../_dataset/test-full.yaml"
+    - path: "run.data.eval.sampler.repeat_times.0.value"
+      value: 1
