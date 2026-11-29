@@ -170,7 +170,7 @@ class LoRATv2_Phase_2_TrackingPipeline(TrackingPipeline):
             x = x.to(self.dtype)
 
             model_output = model({'action': 'track',
-                                  'index': 0,
+                                  'index': 1,
                                   'x': x,
                                   **self.kv_cache.get_input_params(task_ids)})
 
@@ -229,6 +229,6 @@ class LoRATv2_Phase_2_TrackingPipeline(TrackingPipeline):
         self.normalization_transform_(x)
         x = x.to(self.dtype)
         model({'action': 'update',
-               'index': 1,
+               'index': 0,
                'x': x,
                **self.kv_cache.get_input_params(do_update_task_ids)})
