@@ -56,20 +56,23 @@ def construct_VastTrack(constructor: SingleObjectTrackingDatasetConstructor, see
                     frame_constructor.set_path(os.path.join(sequence_path, 'imgs', image_file_name), frame_size)
                     frame_constructor.set_bounding_box(bounding_box.tolist(), validity=bounding_box_is_valid)
 
-#  (1) invisibility (INV), assigned when object is partially or fully invisible due to occlusion or out of view
-#  (2) deformation (DEF), assigned when target is deformable
-#  (3) rotation (ROT), assigned when object rotates in the view
+# column order of SEQUENCE_ATTRIBUTES, as the official toolkit (MatlabEvaluationToolkit/run_tracker_performance_evaluation.m:
+# att_fig_name = {'LR','SV','FM','ARC','IV','INV','DEF','ROT','BC','MB'}), not the order the paper lists them in
+#  (1) low resolution (LR), assigned when target region is less than 1,000 pixels
+#  (2) scale variation (SV), assigned when ratio of bounding box is outside [0.5, 2]
+#  (3) fast motion (FM), assigned when target center moves larger than its size in last frame
 #  (4) aspect ratio change (ARC), assigned when ratio of bounding box aspect ratio is outside [0.5, 2]
 #  (5) illumination variation (IV), assigned when illumination in object region heavily varies
-#  (6) scale variation (SV), assigned when ratio of bounding box is outside [0.5, 2]
-#  (7) fast motion (FM), assigned when target center moves larger than its size in last frame
-#  (8) motion blur (MB), assigned when blur in object regions occurs
+#  (6) invisibility (INV), assigned when object is partially or fully invisible due to occlusion or out of view
+#  (7) deformation (DEF), assigned when target is deformable
+#  (8) rotation (ROT), assigned when object rotates in the view
 #  (9) background clutter (BC), assigned when the similar appearance (not necessarily the same class of target) as target appears
-#  (10) low resolution (LR), assigned when target region is less than 1,000 pixels
+#  (10) motion blur (MB), assigned when blur in object regions occurs
 class VastTrackTestSetAttributes:
-    ATTRIBUTE_NAMES = ('Invisibility', 'Deformation', 'Rotation', 'Aspect Ratio Change', 'Illumination Variation',
-                   'Scale Variation', 'Fast Motion', 'Motion Blur', 'Background Clutter', 'Low Resolution')
-    ATTRIBUTE_SHORT_NAMES = ('INV', 'DEF', 'ROT', 'ARC', 'IV', 'SV', 'FM', 'MB', 'BC', 'LR')
+    ATTRIBUTE_NAMES = ('Low Resolution', 'Scale Variation', 'Fast Motion', 'Aspect Ratio Change',
+                       'Illumination Variation', 'Invisibility', 'Deformation', 'Rotation', 'Background Clutter',
+                       'Motion Blur')
+    ATTRIBUTE_SHORT_NAMES = ('LR', 'SV', 'FM', 'ARC', 'IV', 'INV', 'DEF', 'ROT', 'BC', 'MB')
 
     SEQUENCE_ATTRIBUTES = {
         'Aardwolf-1': (False, True, False, False, False, True, False, False, True, False),
