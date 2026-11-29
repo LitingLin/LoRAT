@@ -225,6 +225,20 @@ data:
       log_summary: true
       dispatch:
         - match:
+            name: "GOT-10k"
+            split: "test"
+          handlers:
+            - type: "external/GOT10k"
+              file_name: "GOT10k-test"
+              bbox_rasterize: true
+        - match:
+            name: "TrackingNet"
+            split: "test"
+          handlers:
+            - type: "external/TrackingNet"
+              file_name: "TrackingNet-test"
+              bbox_rasterize: true
+        - match:
             name_regex: ".*"
           handlers:
             - type: "one_pass_evaluation_compatible"
