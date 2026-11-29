@@ -14,7 +14,7 @@ def setup_wandb(args, network_config: dict, notes: str, extra_tags: list | None 
     tags = None
     if extra_tags is not None:
         tags = copy.deepcopy(extra_tags)
-    if 'tags' in network_config['logging']:
+    if 'tags' in network_config['logging'] and network_config['logging']['tags'] is not None:
         if tags is None:
             tags = copy.deepcopy(network_config['logging']['tags'])
         else:
