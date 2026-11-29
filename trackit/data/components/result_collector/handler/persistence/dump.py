@@ -14,7 +14,7 @@ def dump_sequence_evaluation_result(folder_writer: FolderWriter, tracker_name: s
 
     assert len(predicted_bboxes) == len(time_cost_array) == len(prediction_confidences)
 
-    with folder_writer.open_text_file_handle((*path, 'eval.pkl')) as f:
+    with folder_writer.open_binary_file_handle((*path, 'eval.pkl')) as f:
         pickle.dump({'frame_indices': frame_indices, 'confidence': prediction_confidences, 'bounding_box': predicted_bboxes, 'time': time_cost_array}, f)
 
     sequence_length = len(predicted_bboxes)
