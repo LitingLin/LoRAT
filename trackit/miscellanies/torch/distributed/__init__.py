@@ -76,6 +76,20 @@ def _log_info(message: str, dist_backend: str, rank: int, world_size: int, local
     sys.stdout.flush()
 
 
+def _get_torchelastic_agent_store(world_size: int, timeout: timedelta) -> Optional[dist.Store]:
+    # Under torchrun the agent hosts the TCPStore (TORCHELASTIC_USE_AGENT_STORE=True) and, with the static rendezvous
+    # backend, keeps the same store across --max_restarts worker restarts. torch <= 2.5 namespaced each attempt's keys
+    # under /worker/attempt_{TORCHELASTIC_RESTART_COUNT}; torch >= 2.6 (torch/distributed/rendezvous.py,
+    # _create_c10d_store) hands the bare store to init_process_group, so a restarted attempt reads the previous
+    # attempt's rendezvous keys (gloo peer addresses, NCCL unique id) and fails or hangs. Rebuild that namespace here.
+    # Outside torchrun (no agent store) return None and let init_process_group do its own env:// rendezvous.
+    if os.environ.get('TORCHELASTIC_USE_AGENT_STORE') != str(True):
+        return None
+    tcp_store = dist.TCPStore(host_name=os.environ['MASTER_ADDR'], port=int(os.environ['MASTER_PORT']),
+                              world_size=world_size, is_master=False, timeout=timeout)
+    return dist.PrefixStore(f"/worker/attempt_{os.environ.get('TORCHELASTIC_RESTART_COUNT', '0')}", tcp_store)
+
+
 def init_torch_distributed(device: str, use_aux_process_group: bool = True):
     global _dist_enabled
     global _rank
@@ -111,7 +125,12 @@ def init_torch_distributed(device: str, use_aux_process_group: bool = True):
         pytorch_version = tuple(int(v) for v in torch.__version__.split(".")[:2])
         if pytorch_version >= (2, 3):
             kwargs['device_id'] = torch.device('cuda:{}'.format(local_rank))
-    dist.init_process_group(backend=dist_backend, init_method='env://', world_size=world_size, rank=rank, **kwargs)
+    store = _get_torchelastic_agent_store(world_size, kwargs['timeout'])
+    if store is not None:
+        kwargs['store'] = store
+    else:
+        kwargs['init_method'] = 'env://'
+    dist.init_process_group(backend=dist_backend, world_size=world_size, rank=rank, **kwargs)
     _log_info('torch.distributed initialized', dist_backend, rank, world_size, local_rank, local_world_size)
 
     # dist.barrier()
