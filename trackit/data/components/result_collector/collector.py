@@ -117,7 +117,7 @@ class EvaluationResultCollector_RuntimeIntegration(MainProcessDataPipeline):
                 for handler_build_option in handler_build_options:
                     handler_cls = None
                     if handler_build_option.handler_type == 'plain':
-                        if output_path is not None or handler_build_option.file_name is not None:
+                        if output_path is not None and handler_build_option.file_name is not None:
                             from .handler.persistence import EvaluationResultPersistence
                             handler_cls = EvaluationResultPersistence
                     elif handler_build_option.handler_type == 'one_pass_evaluation':
