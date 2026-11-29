@@ -37,7 +37,7 @@ def build_datasets_from_config(config: dict):
         dataset_building_config = config['config']
         if 'dump_human_readable' in dataset_building_config:
             constructor_params['dump_human_readable'] = dataset_building_config['dump_human_readable']
-        if 'cache_meta_data' in dataset_building_config:
+        if 'cache_base_format' in dataset_building_config:
             constructor_params['cache_base_format'] = dataset_building_config['cache_base_format']
 
     for dataset_building_parameter in config['datasets']:
