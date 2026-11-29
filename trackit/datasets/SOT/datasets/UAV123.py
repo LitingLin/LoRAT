@@ -10,7 +10,7 @@ class UAV123_Seed(BaseSeed):
             dataset_name = 'UAV20L'
         else:
             dataset_name = 'UAV123'
-        super().__init__(dataset_name, root_path)
+        super().__init__(dataset_name, root_path, version=1)
 
     def construct(self, constructor):
         from .Impl.UAV123 import construct_UAV123
