@@ -13,6 +13,8 @@ class OTB_Seed(BaseSeed):
     def __init__(self, root_path: str=None, version: OTBVersion=OTBVersion.OTB100):
         if root_path is None:
             root_path = self.get_path_from_config('OTB_PATH')
+        if isinstance(version, str):
+            version = OTBVersion[version]
 
         self.otb_version = version
 
