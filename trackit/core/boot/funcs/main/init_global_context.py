@@ -139,7 +139,9 @@ class GlobalContext:
         del self.output_stream_redirector
         gc.collect()
         cleanup_torch_distributed()
-        return not debugger_attached()
+        if exception_raised and not issubclass(exc_type, SystemExit) and not debugger_attached():
+            raise SystemExit(1)
+        return False
 
 def init_global_context(runtime_vars, config: dict):
     init_torch_distributed(runtime_vars.device)
