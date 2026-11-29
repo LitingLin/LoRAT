@@ -104,7 +104,7 @@ Create a new mixin config file `config/LoRAT/_mixin/my_dataset_train.yaml`:
 
 Start training with the new dataset:
 ```shell
-./run.sh LoRAT dinov2 --mixin my_dataset_train --output_dir /path/to/output
+./run.sh LoRAT B-224 --mixin my_dataset_train --output_dir /path/to/output
 ```
 
 note: mixin config file can be in `config/_mixin`, `config/method_name/_mixin` or `config/method_name/config_name/mixin`, each with a different visibility scope.
@@ -123,15 +123,15 @@ Create a new mixin config file `config/LoRAT/_mixin/my_dataset_test.yaml`:
 
 Start evaluation with the new dataset:
 ```shell
-./run.sh LoRAT dinov2 --mixin my_dataset_test --mixin evaluation --weight_path /path/to/weight.bin --output_dir /path/to/output
+./run.sh LoRAT B-224 --mixin my_dataset_test --mixin evaluation --weight_path /path/to/weight.bin --output_dir /path/to/output
 ```
 
 Train with the default setting and evaluate with the new dataset:
 ```shell
-./run.sh LoRAT dinov2 --mixin my_dataset_test --output_dir /path/to/output
+./run.sh LoRAT B-224 --mixin my_dataset_test --output_dir /path/to/output
 ```
 
 Train and evaluate with the new dataset:
 ```shell
-./run.sh LoRAT dinov2 --mixin my_dataset_train --mixin my_dataset_test --output_dir /path/to/output
+./run.sh LoRAT B-224 --mixin my_dataset_train --mixin my_dataset_test --output_dir /path/to/output
 ```
