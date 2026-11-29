@@ -10,7 +10,7 @@ def build_LoRATv2_tracking_pipeline(pipeline_config: dict, config: dict, device:
     search_region_cropping_area_factor = common_config['search_regions'][-1]['area_factor']
     search_curation_parameter_provider_factory = lambda : SiamFCCroppingParameterProvider(search_region_cropping_area_factor,
                                                                                           pipeline_config['search_region_cropping'].get('min_object_size', 0))
-    template_feature_map_size = template_size[0] * common_config['model_stride'], template_size[1] * common_config['model_stride']
+    template_feature_map_size = template_size[0] // common_config['model_stride'], template_size[1] // common_config['model_stride']
     model_post_process = build_post_process(pipeline_config['post_process'], common_config, device)
     if pipeline_config['phase'] == 1:
         assert len(common_config['search_regions']) == 1
