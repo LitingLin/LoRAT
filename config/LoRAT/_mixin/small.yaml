@@ -5,6 +5,6 @@
   value: "base"
 - path: "logging.tags"
   action: "append"
-  value: "large"
+  value: "small"
 - path: "model.backbone.parameters.name"
   value: "ViT-S/14"
