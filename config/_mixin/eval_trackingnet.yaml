@@ -10,3 +10,4 @@
         handlers:
           - type: "external/TrackingNet"
             file_name: "TrackingNet-test"
+            bbox_rasterize: true
