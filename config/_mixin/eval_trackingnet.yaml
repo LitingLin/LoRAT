@@ -1,7 +1,7 @@
 !concat
 - !include "evaluation.yaml"
 - - path: "run.data.eval.source.parameters"
-    value: !include "../_dataset/test_trackingnet.yaml"
+    value: !include "../_dataset/test-trackingnet.yaml"
   - path: "run.data.eval.result_collector.dispatch"
     value:
       - match:
