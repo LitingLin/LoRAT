@@ -56,7 +56,7 @@ Update codebase:
 
 [December 5, 2025]
 Update codebase:
-- Add LoRATv2 (NeurIPS 2025 Spotlight) [link](https://neurips.cc/virtual/2025/loc/san-diego/poster/115907) [models](https://drive.google.com/drive/folders/1w9y1CTFsiGOaaxISySDd0uTvROj11z5h?usp=sharing)
+- Add LoRATv2 (NeurIPS 2025 Spotlight) [homepage](https://github.com/LitingLin/LoRATv2) [link](https://neurips.cc/virtual/2025/loc/san-diego/poster/115907) [models](https://drive.google.com/drive/folders/1w9y1CTFsiGOaaxISySDd0uTvROj11z5h?usp=sharing)
 
 [November 29, 2026]
 Update codebase:
