@@ -62,6 +62,9 @@ Update codebase:
 Update codebase:
 - Add DTPTrack (CVPR 2026) [paper](https://openaccess.thecvf.com/content/CVPR2026/papers/Huang_Drift-Resilient_Temporal_Priors_for_Visual_Tracking_CVPR_2026_paper.pdf) [code](https://github.com/NorahGreen/DTPTrack), configs in config/DTPTrack.
 
+[December 1, 2026]
+New repository: [LoRATv3](https://github.com/LitingLin/LoRATv3), with a faster codebase (packed datasets, nvJPEG decoding, etc.).
+
 ## Prerequisites
 ### Environment
 Assuming you have a working python environment with pip installed.
