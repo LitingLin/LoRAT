@@ -78,28 +78,24 @@ class SPMTrackTrackerTrainingDataWorker(torch.utils.data.Dataset):
         self.SPMTrack_training_tuplet_sampler = SPMTrack_training_tuplet_sampler
         self.num_io_threads = num_io_threads
         self.background_io_threads: Optional[concurrent.futures.ThreadPoolExecutor] = None
-        self.rng_seed = None
         self.transform = data_transform
-
-    def worker_init(self):
-        self.rng_seed = get_current_worker_info().rng_seed
-        if self.num_io_threads > 0:
-            self.background_io_threads = concurrent.futures.ThreadPoolExecutor(self.num_io_threads)
 
     def worker_shutdown(self):
         if self.num_io_threads > 0:
             self.background_io_threads.shutdown()
         self.background_io_threads = None
-        self.rng_seed = None
 
     def __getitems__(self, job_indices: Sequence[int]):
-        if self.rng_seed is None:
-            self.worker_init()
+        # (seed, rank, epoch, is_train), read on every call: with num_workers 0 the main process keeps this object
+        # for the whole run and sets its worker info again at every epoch begin
+        rng_seed = get_current_worker_info().rng_seed
 
         if self.num_io_threads > 0:
+            if self.background_io_threads is None:
+                self.background_io_threads = concurrent.futures.ThreadPoolExecutor(self.num_io_threads)
             io_wait_time = 0
             begin_time = time.perf_counter()
-            batch_element_rng = tuple(np.random.Generator(np.random.PCG64(self.rng_seed + (job_index,))) for job_index in job_indices)
+            batch_element_rng = tuple(np.random.Generator(np.random.PCG64(rng_seed + (job_index,))) for job_index in job_indices)
             jobs = tuple(self.background_io_threads.submit(_prepare_training_tuplet,
                                                            job_index,
                                                            self.datasets, self.SPMTrack_training_tuplet_sampler,
@@ -133,7 +129,7 @@ class SPMTrackTrackerTrainingDataWorker(torch.utils.data.Dataset):
         else:
             batch = []
             for job_index in job_indices:
-                rng = np.random.Generator(np.random.PCG64(self.rng_seed + (job_index,)))
+                rng = np.random.Generator(np.random.PCG64(rng_seed + (job_index,)))
                 training_tuplet = _prepare_training_tuplet(job_index,
                                                            self.datasets, self.SPMTrack_training_tuplet_sampler,
                                                            rng, False)
@@ -147,9 +143,7 @@ class SPMTrackTrackerTrainingDataWorker(torch.utils.data.Dataset):
             return batch, None
 
     def __getitem__(self, job_index: int):
-        if self.rng_seed is None:
-            self.worker_init()
-        rng = np.random.Generator(np.random.PCG64(self.rng_seed + (job_index,)))
+        rng = np.random.Generator(np.random.PCG64(get_current_worker_info().rng_seed + (job_index,)))
         training_tuplet = _prepare_training_tuplet(job_index,
                                                    self.datasets, self.SPMTrack_training_tuplet_sampler,
                                                    rng, False)
