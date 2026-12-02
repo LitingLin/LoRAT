@@ -33,26 +33,37 @@ class Segmentify_PostProcessor:
         siamfc_curation_parameter = []
         prompt_bbox_on_search_region = []
         image_size = []
+        prompted_indices = []
+        mask_prediction_on_full_search_image = [None] * len(image)
 
         for index, (curr_image, curr_bbox) in enumerate(zip(image, prompt_bbox)):
             C, H, W = curr_image.shape
             assert C == 3, 'image must have 3 channels'
+            if np.all(curr_bbox[:2] == curr_bbox[2:]):
+                # a box outside the frame in x and in y, clipped to a point: it has no SiamFC crop
+                # (get_siamfc_cropping_params would divide by zero), the frame gets an empty mask
+                mask_prediction_on_full_search_image[index] = np.zeros((H, W), dtype=bool)
+                continue
             current_siamfc_curation_parameter = get_siamfc_cropping_params(curr_bbox, self.area_factor, np.array(self.search_region_size))
             _, _, current_siamfc_curation_parameter = \
                 apply_siamfc_cropping(curr_image.to(torch.float32), np.array(self.search_region_size), current_siamfc_curation_parameter,
-                                      self.interpolation_mode, self.interpolation_align_corners, out_image=self.search_region_image_cache[index])
+                                      self.interpolation_mode, self.interpolation_align_corners, out_image=self.search_region_image_cache[len(prompted_indices)])
             siamfc_curation_parameter.append(current_siamfc_curation_parameter)
             prompt_bbox_on_search_region.append(apply_siamfc_cropping_to_boxes(curr_bbox, current_siamfc_curation_parameter))
             image_size.append((W, H))
+            prompted_indices.append(index)
+        if len(prompted_indices) == 0:
+            return mask_prediction_on_full_search_image
+        # mask logits, the mask where > 0: resampled to the frame first, then thresholded, the order of SAM's own
+        # post-processing
         predicted_mask_on_search_region = self.search_region_based_post_process(
-            self.search_region_image_cache[:len(image)],
+            self.search_region_image_cache[:len(prompted_indices)],
             torch.from_numpy(np.stack(prompt_bbox_on_search_region, axis=0)).to(torch.float32).to(device=self.device))
-        mask_prediction_on_full_search_image = []
-        for curr_mask, curr_siamfc_curation_parameter, curr_image_size in zip(predicted_mask_on_search_region, siamfc_curation_parameter, image_size):
+        for index, curr_mask, curr_siamfc_curation_parameter, curr_image_size in zip(prompted_indices, predicted_mask_on_search_region, siamfc_curation_parameter, image_size):
             mask_h, mask_w = curr_mask.shape
             curr_siamfc_curation_parameter = scale_siamfc_cropping_params(curr_siamfc_curation_parameter, np.array(self.search_region_size), np.array((mask_w, mask_h)))
-            mask_prediction_on_full_search_image.append(
-                apply_siamfc_cropping_subpixel(curr_mask.to(torch.float32).unsqueeze(0), np.array(curr_image_size),
-                                               reverse_siamfc_cropping_params(curr_siamfc_curation_parameter),
-                                               self.interpolation_mode, self.interpolation_align_corners).squeeze(0).to(torch.bool).cpu().numpy())
+            mask_prediction_on_full_search_image[index] = \
+                (apply_siamfc_cropping_subpixel(curr_mask.to(torch.float32).unsqueeze(0), np.array(curr_image_size),
+                                                reverse_siamfc_cropping_params(curr_siamfc_curation_parameter),
+                                                self.interpolation_mode, self.interpolation_align_corners).squeeze(0) > 0).cpu().numpy()
         return mask_prediction_on_full_search_image

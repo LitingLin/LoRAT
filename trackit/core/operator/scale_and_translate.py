@@ -123,7 +123,8 @@ def scale_and_translate_subpixel(image: torch.Tensor, size: Tuple[int, int],
                                  interpolation_mode: str = 'bilinear', align_corners: bool = False,
                                  padding_mode: str = 'zeros') -> torch.Tensor:
     # Ensure the image is a 4D tensor (batch, channels, height, width)
-    if image.dim() == 3:
+    is_3d_input = image.dim() == 3
+    if is_3d_input:
         image = image.unsqueeze(0)
 
     if isinstance(scale, np.ndarray):
@@ -139,12 +140,19 @@ def scale_and_translate_subpixel(image: torch.Tensor, size: Tuple[int, int],
     scale = scale.view(-1, 1, 1, 2)
     translation = translation.view(-1, 1, 1, 2)
 
-    x = torch.linspace(0, out_width / width, out_width, dtype=scale.dtype, device=scale.device)
-    y = torch.linspace(0, out_height / height, out_height, dtype=scale.dtype, device=scale.device)
+    if align_corners:
+        x = torch.linspace(0, out_width / width, out_width, dtype=scale.dtype, device=scale.device)
+        y = torch.linspace(0, out_height / height, out_height, dtype=scale.dtype, device=scale.device)
+    else:
+        # output pixel i is sampled at its centre, at (i + 0.5 - translation) / scale in the input in pixel-edge units
+        # (pixel i spans [i, i + 1)), as scale_and_translate above
+        x = (torch.arange(out_width, dtype=scale.dtype, device=scale.device) + 0.5) / width
+        y = (torch.arange(out_height, dtype=scale.dtype, device=scale.device) + 0.5) / height
 
     x_grid, y_grid = torch.meshgrid(x, y, indexing='xy')
 
-    grid = torch.stack((x_grid, y_grid), dim=-1).unsqueeze(0).expand(batch_size, -1, -1, -1)
+    # one grid per image, not an expanded view: the arithmetic below works in place
+    grid = torch.stack((x_grid, y_grid), dim=-1).unsqueeze(0).repeat(batch_size, 1, 1, 1)
     grid.div_(scale)
     translation = torch.div(translation, scale)
     translation.select(-1, 0).div_(width)
@@ -155,4 +163,6 @@ def scale_and_translate_subpixel(image: torch.Tensor, size: Tuple[int, int],
     # Perform the transformation using grid_sample
     transformed_image = F.grid_sample(image, grid, mode=interpolation_mode, padding_mode=padding_mode, align_corners=align_corners)
 
-    return transformed_image.squeeze(0)  # Remove batch dimension if input was 3D
+    if is_3d_input:
+        transformed_image = transformed_image.squeeze(0)
+    return transformed_image

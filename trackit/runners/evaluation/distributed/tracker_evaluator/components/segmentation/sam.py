@@ -73,7 +73,7 @@ class SAM_BoxToMaskPostProcess(MaskGenerator):
         with torch.inference_mode():
             search_region.sub_(self._pixel_mean).div_(self._pixel_std)
             if search_region.shape[-2:] != (1024, 1024):
-                predicted_bbox = bbox_scale(predicted_bbox, torch.tensor(((1024 / h), (1024 / w)), device=predicted_bbox.device, dtype=torch.float32))
+                predicted_bbox = bbox_scale(predicted_bbox, torch.tensor(((1024 / w), (1024 / h)), device=predicted_bbox.device, dtype=torch.float32))
 
                 search_region = F.interpolate(search_region, (1024, 1024), mode=self._interpolation_mode, align_corners=self._interpolation_align_corners)
 
@@ -118,8 +118,8 @@ class SAM(nn.Module):
                 dense_prompt_embeddings=dense_embeddings,
                 multimask_output=False,
             )
-            masks = low_res_masks > self.mask_threshold
-            masks = masks.squeeze(0).squeeze(0)
+            # the logits minus the threshold, the mask where > 0; the caller resamples them before it thresholds them
+            masks = (low_res_masks - self.mask_threshold).squeeze(0).squeeze(0)
 
             if self._mask_restrict_to_bbox:
                 masks = torch.logical_and(masks, _box_to_mask(curr_bbox, (1024, 1024), self._device))

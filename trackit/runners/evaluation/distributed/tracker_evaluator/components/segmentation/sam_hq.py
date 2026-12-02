@@ -62,7 +62,7 @@ class SAMHQ_BoxToMaskPostProcess(MaskGenerator):
 
         with torch.inference_mode():
             predicted_bbox = bbox_scale(predicted_bbox,
-                                        torch.tensor(((1024 / h), (1024 / w)), device=predicted_bbox.device,
+                                        torch.tensor(((1024 / w), (1024 / h)), device=predicted_bbox.device,
                                                      dtype=torch.float32))
             rasterize_bbox_torch_(predicted_bbox)
 
@@ -86,7 +86,7 @@ class SAMHQ_BoxToMaskPostProcess(MaskGenerator):
                     hq_token_only=self._hq_token_only,
                     interm_embeddings=curr_interm.unsqueeze(0).unsqueeze(0),
                 )
-                masks = low_res_masks > self._mask_threshold
-                masks = masks.squeeze(0).squeeze(0)
+                # the logits minus the threshold, the mask where > 0 (see sam.py)
+                masks = (low_res_masks - self._mask_threshold).squeeze(0).squeeze(0)
                 all_search_region_mask.append(masks)
             return torch.stack(all_search_region_mask)
