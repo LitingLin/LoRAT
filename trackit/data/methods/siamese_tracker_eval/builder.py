@@ -77,6 +77,7 @@ def build_siamese_tracker_eval_vot_integrated_data_pipeline(data_config: dict, b
 
     build_context.variables['num_workers'] = 1
     build_context.variables['batch_size'] = number_of_objects
+    build_context.variables['number_of_evaluation_tasks'] = number_of_objects
 
     print('vot data pipeline: vot_region_format: ', vot_region_format, ', multiobject_mode: ', multiobject_mode, ', number_of_objects: ', number_of_objects)
     return DataPipeline(integrator, (integrator,))
