@@ -7,13 +7,15 @@ from trackit.miscellanies.printing import pretty_format
 def get_LoRATv2_build_context(config: dict):
     print('LoRATv2 model config:\n' + pretty_format(config['model'], indent_level=1))
     return ModelBuildContext(lambda impl_advice: build_LoRATv2_model(config, impl_advice),
-                             lambda impl_advice: 'LoRATv2' + str(impl_advice.device) + str(impl_advice.dtype) +
-                                                 'inference' if impl_advice.optimize_for_inference else '' +
-                                                 'flashattn' if config['model']['enable_flash_attn'] and not impl_advice.torch_jit_trace_compatible else '')
+                             lambda impl_advice: get_LoRATv2_build_string(config, impl_advice))
 
 def build_LoRATv2_model(config: dict, model_impl_suggestions: ModelImplementationSuggestions):
     model_config = config['model']
     common_config = config['common']
+    enable_flash_attn = model_config['enable_flash_attn'] and not model_impl_suggestions.torch_jit_trace_compatible
+    if enable_flash_attn and model_impl_suggestions.device.type != 'cuda':
+        print('enable_flash_attn needs a CUDA device, the model is built with the PyTorch attention instead.')
+        enable_flash_attn = False
     backbone = build_backbone(model_config['backbone'], model_impl_suggestions.load_pretrained,
                               device=model_impl_suggestions.device, dtype=model_impl_suggestions.dtype)
 
@@ -34,4 +36,17 @@ def build_LoRATv2_model(config: dict, model_impl_suggestions: ModelImplementatio
                        model_config['stream_specific_LoRA']['lora']['r'],
                        model_config['stream_specific_LoRA']['lora']['alpha'],
                        model_config['stream_specific_LoRA']['lora']['dropout'],
-                       model_config['enable_flash_attn'] and not model_impl_suggestions.torch_jit_trace_compatible)
+                       enable_flash_attn)
+
+
+def get_LoRATv2_build_string(config: dict, model_impl_suggestions: ModelImplementationSuggestions):
+    build_string = 'LoRATv2'
+    if model_impl_suggestions.optimize_for_inference:
+        build_string += '_inference'
+    if config['model']['enable_flash_attn'] and not model_impl_suggestions.torch_jit_trace_compatible:
+        build_string += '_flashattn'
+    build_string += '_' + str(model_impl_suggestions.dtype)
+    build_string += '_' + str(model_impl_suggestions.device)
+    if model_impl_suggestions.load_pretrained:
+        build_string += '_pretrained'
+    return build_string
