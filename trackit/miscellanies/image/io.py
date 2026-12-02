@@ -74,11 +74,29 @@ def _decode_image_with_pil(image_bytes: bytes, handle_exif_orientation: bool = F
 
 
 local_store = threading.local()
-def _decode_image_with_turbojpeg(image_bytes: bytes, handle_exif_orientation: bool = False) -> np.ndarray:
+_turbojpeg_unavailable = False
+
+
+def _get_turbojpeg():
+    global _turbojpeg_unavailable
+    if _turbojpeg_unavailable:
+        return None
     if not hasattr(local_store, 'jpeg_object'):
-        local_store.jpeg_object = TurboJPEG()
+        try:
+            local_store.jpeg_object = TurboJPEG()
+        except Exception as e:  # e.g. PyTurboJPEG 2.x with libjpeg-turbo 2.x, or no libturbojpeg installed
+            _turbojpeg_unavailable = True
+            print(f"TurboJPEG is not available, JPEG images are decoded with PIL: {e}", flush=True)
+            return None
+    return local_store.jpeg_object
+
+
+def _decode_image_with_turbojpeg(image_bytes: bytes, handle_exif_orientation: bool = False) -> np.ndarray:
+    jpeg_object = _get_turbojpeg()
+    if jpeg_object is None:
+        return _decode_image_with_pil(image_bytes, handle_exif_orientation)
     try:
-        image = local_store.jpeg_object.decode(image_bytes, TJPF_RGB)
+        image = jpeg_object.decode(image_bytes, TJPF_RGB)
         if handle_exif_orientation:
             image = _apply_exif_orientation(image, image_bytes)
     except Exception as e:
