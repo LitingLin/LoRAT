@@ -65,8 +65,6 @@ class SPMTrack_Inference_DINOv2(nn.Module, ModelCacheSelfContainedMixin, ModelIn
 
     def forward(self, ids: List[int], z_0: torch.Tensor, x: torch.Tensor, z_0_feat_mask: torch.Tensor,
                          z_1: torch.Tensor = None, z_2: torch.Tensor = None, z_1_feat_mask: torch.Tensor = None, z_2_feat_mask: torch.Tensor = None):
-        # 有bug
-        ids = torch.as_tensor(ids, dtype=torch.long)
         B = len(ids)
         z_feat = self._z_feat(z_0, z_0_feat_mask)
         z_0_feat = z_feat.clone()
