@@ -176,7 +176,7 @@ def construct_multiple_object_tracking_dataset_memory_mapped_from_base_video_dat
             if all([flag is None for flag in sequence_object_bounding_box_validity_flag_matrix]):
                 sequence_object_bounding_box_validity_flag_matrix = None
             else:
-                sequence_object_bounding_box_validity_flag_matrix = [False if flag is None else flag for flag in sequence_object_bounding_box_validity_flag_matrix]
+                sequence_object_bounding_box_validity_flag_matrix = [True if flag is None else flag for flag in sequence_object_bounding_box_validity_flag_matrix]
                 sequence_object_bounding_box_validity_flag_matrix = np.asarray(
                     sequence_object_bounding_box_validity_flag_matrix)
         else:

@@ -48,7 +48,7 @@ def construct_ImageNet_21k(constructor: ImageClassificationDatasetConstructor, s
         assert len(images) != 0
         images.sort()
         for image in images:
-            if not image.lower().endswith(_common_image_file_extensions):
+            if not image.lower().endswith(tuple(_common_image_file_extensions)):
                 continue
             image_path = os.path.join(class_path, image)
             with constructor.new_image() as image_constructor:

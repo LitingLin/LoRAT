@@ -13,3 +13,7 @@ class UCF101_Seed(BaseSeed):
     def construct(self, constructor):
         from .Impl.UCF_101 import construct_UCF101THUMOSDataset
         construct_UCF101THUMOSDataset(constructor, self)
+
+
+# the name a dataset list entry `name: UCF_101` resolves to
+UCF_101_Seed = UCF101_Seed

@@ -4,7 +4,7 @@ from trackit.datasets.common.specialization.memory_mapped.dataset import LazyAtt
 from trackit.datasets.common.specialization.memory_mapped.engine import ListMemoryMapped
 
 __all__ = ['MultipleObjectTrackingDataset_MemoryMapped']
-__version__ = 5
+__version__ = 6
 
 
 class MultipleObjectTrackingDatasetFrameObject_MemoryMapped:

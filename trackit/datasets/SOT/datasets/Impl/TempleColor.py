@@ -173,18 +173,10 @@ def construct_TempleColor(constructor: SingleObjectTrackingDatasetConstructor, s
         bounding_boxes = np.loadtxt(os.path.join(path, ground_truth_file), dtype=np.float64, delimiter=',')
         assert end_index - start_index == len(bounding_boxes)
 
-        images = os.listdir(img_path)
-        images = [image for image in images if image.endswith('.jpg')]
-        images.sort()
-
         with constructor.new_sequence(category_name_id_map[sequence_label_mapper[sequence_name]]) as sequence_constructor:
             sequence_constructor.set_name(sequence_name)
-            for image in images:
-                with sequence_constructor.new_frame() as frame_constructor:
-                    frame_constructor.set_path(os.path.join(img_path, image))
-
             for index, index_of_frame in enumerate(range(start_index, end_index)):
                 image_file_name = '{:04}.jpg'.format(index_of_frame)
-                index_of_image = images.index(image_file_name)
-                with sequence_constructor.open_frame(index_of_image) as frame_constructor:
+                with sequence_constructor.new_frame() as frame_constructor:
+                    frame_constructor.set_path(os.path.join(img_path, image_file_name))
                     frame_constructor.set_bounding_box(bounding_boxes[index].tolist())

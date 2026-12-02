@@ -15,12 +15,11 @@ def construct_UCF101THUMOSDataset(constructor: MultipleObjectTrackingDatasetCons
     constructor.set_category_id_name_map({0: 'person'})
     for index_of_sequence in range(annotation.shape[1]):
         with constructor.new_sequence() as sequence_constructor:
-            sequence_constructor.set_name(sequence_name)
             sequence_annotation = annotation[0][index_of_sequence]
             sequence_name = sequence_annotation['name'][0].item()
             assert type(sequence_name) == str
-            number_of_images = sequence_annotation['num_imgs'][0][0].item()
-            assert type(number_of_images) == int
+            sequence_constructor.set_name(sequence_name)
+            number_of_images = int(sequence_annotation['num_imgs'][0][0])
 
             images_path = os.path.join(root_path, sequence_name)
             images = os.listdir(images_path)
@@ -39,8 +38,8 @@ def construct_UCF101THUMOSDataset(constructor: MultipleObjectTrackingDatasetCons
 
                 object_annotation = sequence_annotation['tubes'][0][index_of_object]
 
-                max_frame = object_annotation['ef'][0][0].item()
-                min_frame = object_annotation['sf'][0][0].item() - 1
+                max_frame = int(object_annotation['ef'][0][0])
+                min_frame = int(object_annotation['sf'][0][0]) - 1
                 number_of_frames = max_frame - min_frame
                 assert number_of_frames == object_annotation['boxes'].shape[0]
                 for index_of_frame in range(number_of_frames):

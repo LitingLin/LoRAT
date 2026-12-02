@@ -39,9 +39,13 @@ def bounding_box_fit_in_image_boundary(bounding_box, image_size, bounding_box_fo
                                        bounding_box_coordinate_system: BoundingBoxCoordinateSystem):
     import trackit.datasets.base.operator.bbox.discrete.utility.image as discrete_image_ops
     import trackit.datasets.base.operator.bbox.continuous.utility.image as continuous_image_ops
-    return _common_routine(bounding_box, image_size, bounding_box_format,
-                           bounding_box_coordinate_system,
-                           discrete_image_ops.bounding_box_fit_in_image_boundary,
-                           discrete_image_ops.bounding_box_fit_in_image_boundary_polygon,
-                           continuous_image_ops.bounding_box_fit_in_image_boundary,
-                           continuous_image_ops.bounding_box_fit_in_image_boundary_polygon)
+    bounding_box = _common_routine(bounding_box, image_size, bounding_box_format,
+                                   bounding_box_coordinate_system,
+                                   discrete_image_ops.bounding_box_fit_in_image_boundary,
+                                   discrete_image_ops.bounding_box_fit_in_image_boundary_polygon,
+                                   continuous_image_ops.bounding_box_fit_in_image_boundary,
+                                   continuous_image_ops.bounding_box_fit_in_image_boundary_polygon)
+    if bounding_box_format == BoundingBoxFormat.XYWH:
+        from trackit.datasets.base.operator.bbox.discrete.xyxy2xywh import bbox_xyxy2xywh
+        bounding_box = bbox_xyxy2xywh(bounding_box)
+    return bounding_box

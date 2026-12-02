@@ -160,7 +160,7 @@ class MOTObjectTrack(TrackingDataset_Track):
         frame_indices = self._track.get_all_frame_indices()
         length = len(self)
         frame_indices = frame_indices - frame_indices[0]
-        all_bounding_box = np.full(length, float('nan'), dtype=np.float64)
+        all_bounding_box = np.full((length, 4), float('nan'), dtype=np.float64)
         all_annotated_bounding_box = self._track.get_all_bounding_boxes()
         if all_annotated_bounding_box is not None:
             all_bounding_box[frame_indices] = all_annotated_bounding_box
