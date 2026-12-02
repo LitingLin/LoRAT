@@ -44,10 +44,23 @@ def vot_main(args):
     launch_vot_analysis(vot_workspace)
     print('===================== End VOT analysis =====================', flush=True)
 
+    print('===================== Begin VOT packing =====================', flush=True)
+    files_before_packing = set(os.listdir(vot_workspace))
+    launch_vot_pack(vot_workspace, args.tracker_name)
+    archives = sorted(name for name in set(os.listdir(vot_workspace)) - files_before_packing if name.endswith('.zip'))
+    print('===================== End VOT packing =====================', flush=True)
+
+    try:
+        from vot.workspace import Workspace
+        stack_defines_analyses = any(len(experiment.analyses) > 0 for experiment in Workspace.load(vot_workspace).stack)
+    except Exception:
+        stack_defines_analyses = True
+    if not stack_defines_analyses:
+        archive = ', '.join(os.path.join(vot_workspace, name) for name in archives) or 'none'
+        print(f'The VOT stack {args.vot_stack} defines no analyses, so the report is skipped; '
+              f'archive written by vot pack: {archive}', flush=True)
+        return
+
     print('===================== Begin VOT report =====================', flush=True)
     launch_vot_report(vot_workspace)
     print('===================== End VOT report =====================', flush=True)
-
-    print('===================== Begin VOT packing =====================', flush=True)
-    launch_vot_pack(vot_workspace, args.tracker_name)
-    print('===================== End VOT packing =====================', flush=True)
