@@ -42,11 +42,6 @@ class LoRAT_DINOv2(nn.Module, ModelInputDataSelfDescriptionMixin):
 
         self.head = MlpAnchorFreeHead(self.embed_dim, self.x_size)
 
-    def train(self, mode: bool = True):
-        super().train(True)
-        self.training = mode
-        return self
-
     def forward(self, z: torch.Tensor, x: torch.Tensor, z_feat_mask: torch.Tensor):
         z_feat = self._z_feat(z, z_feat_mask)
         x_feat = self._x_feat(x)
