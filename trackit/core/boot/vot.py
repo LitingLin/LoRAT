@@ -59,6 +59,8 @@ def vot_main(args):
         archive = ', '.join(os.path.join(vot_workspace, name) for name in archives) or 'none'
         print(f'The VOT stack {args.vot_stack} defines no analyses, so the report is skipped; '
               f'archive written by vot pack: {archive}', flush=True)
+        if len(archives) == 0:
+            sys.exit(1)
         return
 
     print('===================== Begin VOT report =====================', flush=True)
