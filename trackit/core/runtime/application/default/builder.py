@@ -129,7 +129,9 @@ def build_default_application(config: dict, runtime_vars,
         print('resume: load application state from', application_state_file_path, flush=True)
         if runtime_vars.weight_path is None:
             runtime_vars.weight_path = []
-        runtime_vars.weight_path.append(model_state_file_path)
+        # a folder is the DeepSpeed runner's checkpoint, which the runner loads with the application state (set_state)
+        if not os.path.isdir(model_state_file_path):
+            runtime_vars.weight_path.append(model_state_file_path)
         runtime_vars.state_path = application_state_file_path
 
     # build task description

@@ -42,4 +42,4 @@
     - "run.data.val"
   action: "merge"
   value:
-    dtype: "float16"
+    dtype: "bfloat16"

@@ -7,6 +7,7 @@ import torch.nn as nn
 from trackit.core.runtime.metric_logger import get_current_local_metric_logger, get_current_metric_logger
 from trackit.data import MainProcessDataPipeline
 from trackit.data.protocol.train_input import TrainData
+from trackit.miscellanies.torch.distributed import is_rank_0_process
 from trackit.miscellanies.torch.distributed.reduce_dict import reduce_dict_async
 from trackit.models import ModelManager, _state_dict_exclude
 from trackit.runners import Runner
@@ -77,7 +78,7 @@ class DeepSpeedTrainer(Runner):
                 config=self._deepspeed_config,
                 dist_init_required=not is_dist_initialized())
             if self._state_to_be_loaded is not None:
-                engine.load_checkpoint(self._state_to_be_loaded)
+                engine.load_checkpoint(self._state_to_be_loaded, load_module_strict=False)
                 self._state_to_be_loaded = None
             self.engine = engine
             if self._enable_torch_compile:
@@ -90,10 +91,10 @@ class DeepSpeedTrainer(Runner):
         self.is_train = is_train
         if not is_train:
             print('rebuilding model for evaluation...')
-            model = model_manager.create_unmanaged(self._device, dtype)
-            criterion = build_criterion(self._criterion_config, self._device)
+            model = model_manager.create_unmanaged(self._device, data_context.dtype)
+            criterion = build_criterion(self._criterion_config, self._device, data_context.dtype)
             model_with_criterion = ModelWithCriterion(model, criterion)
-            model_with_criterion.load_state_dict(self.engine_state_context.state_dict(False, exclude_buffers=False), strict=False)
+            model.load_state_dict(self.engine_state_context.state_dict(False, exclude_buffers=False), strict=False)
             model_with_criterion.eval()
             self.raw_model = model_with_criterion
         local_logger = get_current_local_metric_logger()
@@ -159,7 +160,7 @@ class DeepSpeedTrainer(Runner):
         if state is not None:
             state_path = os.path.join(checkpoint_path, state)
             if self._init:
-                self.engine.load_checkpoint(state_path)
+                self.engine.load_checkpoint(state_path, load_module_strict=False)
             else:
                 self._state_to_be_loaded = state_path
 
@@ -184,11 +185,14 @@ class DeepSpeedStateContext:
         return state_dict
 
     def save(self, folder_path: str, exclude_frozen_params: bool, exclude_buffers: bool = True):
+        # called on every rank: engine.save_checkpoint is a collective in which every rank writes its part; rank 0
+        # writes model.pth
         path = os.path.join(folder_path, 'deepspeed')
-        assert not os.path.exists(path), f"Path {path} already exists."
+        if is_rank_0_process():
+            assert not os.path.exists(path), f"Path {path} already exists."
         self.engine.save_checkpoint(path, exclude_frozen_parameters=exclude_frozen_params)
         self._dumped = True
-        if self.save_torch_state_dict:
+        if self.save_torch_state_dict and is_rank_0_process():
             from deepspeed.utils.zero_to_fp32 import get_fp32_state_dict_from_zero_checkpoint
             state_dict = get_fp32_state_dict_from_zero_checkpoint(path, exclude_frozen_parameters=exclude_frozen_params)
             state_dict = _state_dict_exclude(self.engine.module, state_dict, False, exclude_buffers)

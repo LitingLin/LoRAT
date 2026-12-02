@@ -11,6 +11,7 @@ import safetensors.torch
 
 from trackit.core.runtime.global_constant import get_global_constant
 from trackit.miscellanies.torch.check_version import is_torch_version_greater_or_equal
+from trackit.miscellanies.torch.distributed import is_rank_0_process
 
 
 @dataclass(frozen=True)
@@ -132,6 +133,12 @@ class ModelState:
             self._model_state_save_fn = offloaded_model_state.save
 
     def save(self, folder_path: str, exclude_frozen_parameters: bool = False, exclude_buffers: bool = True):
+        # called on every rank by the checkpoint dumpers: a custom save function runs on every rank (the DeepSpeed
+        # runner's is a collective); the model or state dict is written by rank 0, the other ranks return its path
+        if self._model is None and self._model_state_save_fn is not None:
+            return self._model_state_save_fn(folder_path, exclude_frozen_parameters, exclude_buffers)
+        if not is_rank_0_process() and (self._model is not None or self._state_dict_fn is not None):
+            return os.path.join(folder_path, self._safetensors_file_name if self._prefer_safetensors else self._model_state_file_name)
         if self._model is not None:
             if self._prefer_safetensors:
                 file_path = os.path.join(folder_path, self._safetensors_file_name)
@@ -150,8 +157,6 @@ class ModelState:
                     state_dict = self._model.state_dict()
                 torch.save(state_dict, file_path)
             return file_path
-        elif self._model_state_save_fn is not None:
-            return self._model_state_save_fn(folder_path, exclude_frozen_parameters, exclude_buffers)
         elif self._state_dict_fn is not None:
             state_dict = self._state_dict_fn(exclude_frozen_parameters, exclude_buffers)
             if self._prefer_safetensors:

@@ -1,7 +1,6 @@
 from dataclasses import dataclass, field
 import os
 import shutil
-import tempfile
 import torch
 from typing import Callable, Dict, Optional, List, Sequence
 
@@ -29,16 +28,25 @@ def _write_into_folder(folder_path: str, write_fn: Callable[[str], str]) -> str:
     # nothing is written at its final path: write_fn writes into a new temporary folder inside folder_path and returns
     # the path it wrote, then each entry of the temporary folder replaces the one of the same name in folder_path with
     # os.replace (an existing directory is removed first). Returns the final path of what write_fn returned.
-    temporary_folder_path = tempfile.mkdtemp(prefix='.tmp', dir=folder_path)
+    # The temporary folder has a fixed name, so that the model state saver, which is called on every rank
+    # (_save_model_weight), gets the same path on every rank. Only rank 0 touches the files here: it removes a folder
+    # of that name left by an interrupted run, makes the new one, then moves its entries and removes it; a saver that
+    # writes on the other ranks waits for rank 0 first (DeepSpeed's save_checkpoint does, with a barrier).
+    temporary_folder_path = os.path.join(folder_path, '.tmp')
+    if is_rank_0_process():
+        shutil.rmtree(temporary_folder_path, ignore_errors=True)
+        os.mkdir(temporary_folder_path)
     try:
         written_path = write_fn(temporary_folder_path)
-        for name in os.listdir(temporary_folder_path):
-            target_path = os.path.join(folder_path, name)
-            if os.path.isdir(target_path) and not os.path.islink(target_path):
-                shutil.rmtree(target_path)
-            os.replace(os.path.join(temporary_folder_path, name), target_path)
+        if is_rank_0_process():
+            for name in os.listdir(temporary_folder_path):
+                target_path = os.path.join(folder_path, name)
+                if os.path.isdir(target_path) and not os.path.islink(target_path):
+                    shutil.rmtree(target_path)
+                os.replace(os.path.join(temporary_folder_path, name), target_path)
     finally:
-        shutil.rmtree(temporary_folder_path, ignore_errors=True)
+        if is_rank_0_process():
+            shutil.rmtree(temporary_folder_path, ignore_errors=True)
     return os.path.join(folder_path, os.path.relpath(written_path, temporary_folder_path))
 
 
@@ -91,14 +99,17 @@ def _save_model_weight(model_state_saver: model_state_save_fn,
                        exclude_buffers: bool = True):
     if output_folder_path in dumped_file_paths.model_state_output_folder_paths:
         return
-    if is_rank_0_process():
-        if dumped_file_paths.model_state_path is not None:
+    if dumped_file_paths.model_state_path is not None:
+        if is_rank_0_process():
             output_path = _copy_to_folder(dumped_file_paths.model_state_path, output_folder_path)
             print(f'checkpoint: model weight copied from {dumped_file_paths.model_state_path} to {output_path}', flush=True)
-        else:
-            output_path = _write_into_folder(output_folder_path, lambda folder_path: model_state_saver(folder_path, exclude_frozen_parameters, exclude_buffers))
+    else:
+        # every rank calls the saver: ModelState.save writes on rank 0 only, a runner's save function may be a
+        # collective in which every rank writes its part (DeepSpeed's save_checkpoint); every rank gets the same path
+        output_path = _write_into_folder(output_folder_path, lambda folder_path: model_state_saver(folder_path, exclude_frozen_parameters, exclude_buffers))
+        if is_rank_0_process():
             print(f'checkpoint: model weight --> {output_path}', flush=True)
-            dumped_file_paths.model_state_path = output_path
+        dumped_file_paths.model_state_path = output_path
     dumped_file_paths.model_state_output_folder_paths.append(output_folder_path)
 
 
