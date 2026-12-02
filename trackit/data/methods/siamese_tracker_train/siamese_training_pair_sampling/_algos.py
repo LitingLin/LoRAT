@@ -182,8 +182,8 @@ def _do_negative_siamfc_pair_sampling(length: int, frame_range: int=None, mask: 
 
     indices = np.arange(length)
     if frame_range is not None:
-        begin = min(z_index - frame_range, 0)
-        end = max(z_index + frame_range + 1, length)
+        begin = max(z_index - frame_range, 0)
+        end = min(z_index + frame_range + 1, length)
         indices = indices[begin: end]
         not_mask = not_mask[begin: end]
     indices = indices[not_mask]
