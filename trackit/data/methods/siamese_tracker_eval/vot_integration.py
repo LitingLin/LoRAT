@@ -29,7 +29,7 @@ class SiameseTrackerEvaluation_VOTToolkitIntegrator(torch.utils.data.dataset.Ite
         )
         self.ours_box_format_to_vot = compile_bbox_transform(
             BoundingBoxFormat.XYXY, BoundingBoxFormat.XYWH,
-            BoundingBoxCoordinateSystem.Continuous, BoundingBoxCoordinateSystem.Discrete,
+            BoundingBoxCoordinateSystem.Continuous, BoundingBoxCoordinateSystem.Continuous,
         )
         self._exhausted = False
         self._sequence_uuid = str(uuid.uuid1())
