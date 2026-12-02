@@ -50,7 +50,7 @@ class SiameseTrackerEval_DefaultDataTransform(SiameseTrackerEval_DataTransform):
                           'curation_parameter': template_curation_parameter}
             if self.with_full_template_image:
                 input_data['image'] = z_image
-            if task.do_tracker_track.gt_mask is not None:
+            if task.do_tracker_init.gt_mask is not None:
                 input_data['mask'] = torch.from_numpy(from_pil_image(task.do_tracker_init.gt_mask))
             init_frame_data = TrackerEvalData_FrameData(task.do_tracker_init.frame_index,
                                                         task.do_tracker_init.gt_bbox,
