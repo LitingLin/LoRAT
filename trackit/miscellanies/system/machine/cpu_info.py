@@ -67,7 +67,7 @@ class ARMCPUFeatures(typing.NamedTuple):
 @lru_cache(maxsize=None)
 def get_arm_cpu_features():
     if get_os_running_on() == OperatingSystem.Linux:
-        flags = _get_linux_cpu_flags()
+        flags = _get_linux_cpu_flags(b'Features')
         has_fphp = b'fphp' in flags
         has_bf16 = b'bf16' in flags
         return ARMCPUFeatures(has_fphp, has_bf16)
@@ -132,7 +132,7 @@ def get_x86_cpu_features() -> x86CPUFeatures:
         has_avx512dq = b'AVX512DQ' in flags
         has_avx512vl = b'AVX512VL' in flags
     elif get_os_running_on() == OperatingSystem.Linux:
-        flags = _get_linux_cpu_flags()
+        flags = _get_linux_cpu_flags(b'flags')
 
         has_avx = b'avx' in flags
         has_avx2 = b'avx2' in flags
@@ -149,13 +149,15 @@ def get_x86_cpu_features() -> x86CPUFeatures:
                           has_avx512_fp16, has_avx512_bf16, has_amx_fp16, has_amx_bf16)
 
 
-def _get_linux_cpu_flags():
+def _get_linux_cpu_flags(field_name: bytes):
+    # /proc/cpuinfo lists the feature flags in the field 'flags' on x86 and 'Features' on ARM
     with open('/proc/cpuinfo', 'rb') as f:
         for line in f:
             line = line.strip()
-            if line.startswith(b'Features'):
+            if line.startswith(field_name):
                 return line.split(b':', 1)[1].strip().split(b' ')
-    raise RuntimeError()
+    print(f"No '{field_name.decode()}' field in /proc/cpuinfo, treating all CPU features as unsupported.")
+    return []
 
 
 # http://donghao.org/2022/01/20/how-to-get-the-number-of-cpu-cores-inside-a-container/

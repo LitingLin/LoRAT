@@ -26,7 +26,7 @@ class NumpyArrayBuilder:
     def reserve(self, size: int):
         assert size > self.size
         new_data = np.empty((size, *self.data.shape[1:]), dtype=self.data.dtype)
-        new_data[:self.size] = self.data
+        new_data[:self.size] = self.data[:self.size]
 
         self.data = new_data
         self.capacity = size
