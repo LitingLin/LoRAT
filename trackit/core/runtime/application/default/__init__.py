@@ -109,6 +109,18 @@ class DefaultApplication:
         self._model_weight_file = model_weight_file
         self._application_state_file = application_state_file
 
+    def _application_state_dict(self, checkpoint_path: str):
+        state_dict = self._all_context.state_dict(checkpoint_path)
+        checkpoint_dumper_state = self._checkpoint_dumper.state_dict() if self._checkpoint_dumper is not None else {}
+        if len(checkpoint_dumper_state) > 0:
+            state_dict['checkpoint_dumper'] = checkpoint_dumper_state
+        return state_dict
+
+    def _load_application_state_dict(self, state_dict: dict, checkpoint_path: str):
+        self._all_context.load_state_dict(state_dict, checkpoint_path)
+        if self._checkpoint_dumper is not None and 'checkpoint_dumper' in state_dict:
+            self._checkpoint_dumper.load_state_dict(state_dict['checkpoint_dumper'])
+
     def run(self):
         if self._model_weight_file is not None:
             for model_weight_file in self._model_weight_file:
@@ -117,14 +129,14 @@ class DefaultApplication:
         if self._application_state_file is not None:
             if self._model_weight_file is None:
                 print('warn: state resumed but model weight file is not specified', flush=True)
-            load_application_state(self._all_context.load_state_dict, self._application_state_file)
+            load_application_state(self._load_application_state_dict, self._application_state_file)
             print(f'loaded state from {self._application_state_file}', flush=True)
 
         epoch_metrics_holder = EpochMetrics()
         checkpoint_dumper = ApplicationCheckpointDumper(self._checkpoint_dumper,
                                                         self._all_context.iteration,
                                                         self._model_manager,
-                                                        self._all_context.state_dict,
+                                                        self._application_state_dict,
                                                         epoch_metrics_holder)
         epoch_iterator = self._all_context.epoch
         global_step_counter = self._all_context.iteration

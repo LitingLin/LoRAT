@@ -84,11 +84,21 @@ class _CheckpointDumper:
 
 
 class _CheckpointDumper_MetricAware:
+    def update_ranking(self, epoch_or_step: int, is_last_epoch_or_step: bool, metrics: Dict[str, float],
+                       dumped_file_paths: _DumpedFilePaths):
+        raise NotImplementedError()
+
     def __call__(self, epoch_or_step: int, is_last_epoch_or_step: bool,
                  metrics: Dict[str, float],
                  model_state_saver: Optional[model_state_save_fn],
                  application_state_getter: Optional[application_state_save_fn],
                  dumped_file_paths: _DumpedFilePaths):
+        raise NotImplementedError()
+
+    def state_dict(self) -> dict:
+        raise NotImplementedError()
+
+    def load_state_dict(self, state_dict: dict):
         raise NotImplementedError()
 
 
@@ -134,6 +144,39 @@ def _save_application_state(application_state_getter: application_state_save_fn,
     dumped_file_paths.app_state_file_paths.append(state_file_path)
 
 
+def _on_folder_moved(dumped_file_paths: _DumpedFilePaths, folder_path: str, new_folder_path: Optional[str]):
+    # The folders listed as holding this dump's model version, and the file the next folders get it from, follow a
+    # folder renamed to new_folder_path or removed (None). When the folder of that file is removed, the next folders get
+    # the copy of another listed folder, or a new save when none is left.
+    folder_paths = dumped_file_paths.model_state_output_folder_paths
+    if folder_path in folder_paths:
+        if new_folder_path is None:
+            folder_paths.remove(folder_path)
+        else:
+            folder_paths[folder_paths.index(folder_path)] = new_folder_path
+    model_state_path = dumped_file_paths.model_state_path
+    if model_state_path is not None and model_state_path.startswith(os.path.join(folder_path, '')):
+        if new_folder_path is not None:
+            dumped_file_paths.model_state_path = os.path.join(new_folder_path, os.path.relpath(model_state_path, folder_path))
+        elif len(folder_paths) > 0:
+            dumped_file_paths.model_state_path = os.path.join(folder_paths[0], os.path.basename(model_state_path))
+        else:
+            dumped_file_paths.model_state_path = None
+
+
+def _remove_folder(folder_path: str, dumped_file_paths: _DumpedFilePaths):
+    if is_rank_0_process() and os.path.isdir(folder_path):
+        shutil.rmtree(folder_path)
+    _on_folder_moved(dumped_file_paths, folder_path, None)
+
+
+def _rename_folder(folder_path: str, new_folder_path: str, dumped_file_paths: _DumpedFilePaths):
+    _remove_folder(new_folder_path, dumped_file_paths)  # a folder left there by an earlier run
+    if is_rank_0_process() and os.path.isdir(folder_path):
+        os.rename(folder_path, new_folder_path)
+    _on_folder_moved(dumped_file_paths, folder_path, new_folder_path)
+
+
 class RegularCheckpointDumper(_CheckpointDumper):
     def __init__(self, output_path: str, epoch_or_step_selector: EpochOrStepSelector, dump_last: bool,
                  max_epoch_or_step: Optional[int], resumable: bool, max_to_keep: int, is_epoch_based: bool,
@@ -173,6 +216,7 @@ class RegularCheckpointDumper(_CheckpointDumper):
                 if is_rank_0_process():
                     shutil.rmtree(folder_to_remove)
                     print('checkpoint: max_to_keep activated, removed folder', folder_to_remove, flush=True)
+                _on_folder_moved(dumped_file_paths, folder_to_remove, None)
                 self._saved_epochs_or_steps.remove(epoch_to_remove)
 
         folder_path = os.path.join(self._output_path, self._get_folder_name(epoch_or_step))
@@ -202,17 +246,15 @@ class BestCheckpointDumper(_CheckpointDumper_MetricAware):
         self._metric_name_slugified = slugify(metric_name, allow_unicode=True)
         self._top_k = top_k
         self._top_k_metric_values = [None for _ in range(top_k)]
+        self._top_k_epochs_or_steps = [None for _ in range(top_k)]
         self._epoch_or_step_selector = epoch_or_step_selector
         self._dump_last = dump_last
         self._resumable = resumable
         self._exclude_frozen_parameters = exclude_frozen_parameters
         self._exclude_buffers = exclude_buffers
 
-    def __call__(self, epoch_or_step: int, is_last: bool,
-                 metrics: Dict[str, float],
-                 model_state_saver: Optional[model_state_save_fn],
-                 application_state_getter: Optional[application_state_save_fn],
-                 dumped_file_paths: _DumpedFilePaths):
+    def update_ranking(self, epoch_or_step: int, is_last: bool, metrics: Dict[str, float],
+                       dumped_file_paths: _DumpedFilePaths):
         need_to_run = (is_last and self._dump_last) or self._epoch_or_step_selector(epoch_or_step)
         if not need_to_run:
             return
@@ -224,20 +266,27 @@ class BestCheckpointDumper(_CheckpointDumper_MetricAware):
         if rank is None:
             return
 
-        folder_path = os.path.join(self._output_path, self._get_top_n_folder_name(rank))
-
         if self._top_k_metric_values[self._top_k - 1] is not None:
-            if is_rank_0_process():
-                shutil.rmtree(os.path.join(self._output_path, self._get_top_n_folder_name(self._top_k - 1)))
+            _remove_folder(self._get_folder_path(self._top_k - 1), dumped_file_paths)
         for i in range(self._top_k - 1, rank, -1):
             if self._top_k_metric_values[i - 1] is not None:
-                if is_rank_0_process():
-                    os.rename(os.path.join(self._output_path, self._get_top_n_folder_name(i - 1)),
-                              os.path.join(self._output_path, self._get_top_n_folder_name(i)))
+                _rename_folder(self._get_folder_path(i - 1), self._get_folder_path(i), dumped_file_paths)
                 self._top_k_metric_values[i] = self._top_k_metric_values[i - 1]
+                self._top_k_epochs_or_steps[i] = self._top_k_epochs_or_steps[i - 1]
+        _remove_folder(self._get_folder_path(rank), dumped_file_paths)  # a folder left there by an earlier run
 
         self._top_k_metric_values[rank] = metric_value
+        self._top_k_epochs_or_steps[rank] = epoch_or_step
 
+    def __call__(self, epoch_or_step: int, is_last: bool,
+                 metrics: Dict[str, float],
+                 model_state_saver: Optional[model_state_save_fn],
+                 application_state_getter: Optional[application_state_save_fn],
+                 dumped_file_paths: _DumpedFilePaths):
+        if epoch_or_step not in self._top_k_epochs_or_steps:
+            return
+
+        folder_path = self._get_folder_path(self._top_k_epochs_or_steps.index(epoch_or_step))
         _create_folder(folder_path)
 
         if model_state_saver is not None:
@@ -259,6 +308,25 @@ class BestCheckpointDumper(_CheckpointDumper_MetricAware):
         if rank > 0:
             folder_name += f"_top_{rank + 1:0{len(str(self._top_k))}}"
         return folder_name
+
+    def _get_folder_path(self, rank: int):
+        return os.path.join(self._output_path, self._get_top_n_folder_name(rank))
+
+    def state_dict(self) -> dict:
+        # the ranking, slot by slot: (metric value, epoch or step), or None for an empty slot
+        return {self._get_top_n_folder_name(0): [None if value is None else (value, epoch_or_step) for value, epoch_or_step
+                                                 in zip(self._top_k_metric_values, self._top_k_epochs_or_steps)]}
+
+    def load_state_dict(self, state_dict: dict):
+        ranking = state_dict.get(self._get_top_n_folder_name(0))
+        if ranking is None:
+            return
+        if len(ranking) != self._top_k:
+            print(f'checkpoint: the saved ranking of {self._get_top_n_folder_name(0)} has {len(ranking)} slots, '
+                  f'top_k is {self._top_k}: not loaded', flush=True)
+            return
+        self._top_k_metric_values = [None if slot is None else slot[0] for slot in ranking]
+        self._top_k_epochs_or_steps = [None if slot is None else slot[1] for slot in ranking]
 
 
 class LatestCheckpointDumper(_CheckpointDumper):
@@ -298,6 +366,17 @@ class CheckpointDumper:
     def has_dumpers(self):
         return len(self._epoch_based_checkpoint_dumpers) > 0 or len(self._step_based_checkpoint_dumpers) > 0 or len(self._metric_based_checkpoint_dumpers) > 0
 
+    def state_dict(self) -> dict:
+        # the rankings of the best checkpoint dumpers (empty without one), saved with the application state
+        state_dict = {}
+        for dumper in self._metric_based_checkpoint_dumpers:
+            state_dict.update(dumper.state_dict())
+        return state_dict
+
+    def load_state_dict(self, state_dict: dict):
+        for dumper in self._metric_based_checkpoint_dumpers:
+            dumper.load_state_dict(state_dict)
+
     def dump(self, epoch: int, is_last: bool, metrics: Optional[Dict[str, float]], model_weight_version: int,
              model_state_saver: Optional[model_state_save_fn],
              application_state_getter: Optional[application_state_save_fn]):
@@ -308,6 +387,10 @@ class CheckpointDumper:
         saved_file_paths = _DumpedFilePaths(self._model_weight_file_path_cache.get(model_weight_version, None),
                                             self._model_weight_output_paths_dedup_cache.get(model_weight_version, []),
                                             self._app_state_dedup_cache.get(epoch, []))
+        if metrics is not None:
+            # the rankings first, so that the application state saved by any dumper of this dump holds them
+            for dumper in self._metric_based_checkpoint_dumpers:
+                dumper.update_ranking(epoch, is_last, metrics, saved_file_paths)
         for dumper in self._epoch_based_checkpoint_dumpers:
             dumper(epoch, is_last, model_state_saver, application_state_getter, saved_file_paths)
         if metrics is not None:
