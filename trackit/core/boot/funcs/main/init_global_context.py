@@ -122,10 +122,17 @@ class GlobalContext:
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
+        exception_raised = exc_type is not None
+        exit_with_error = exception_raised and not issubclass(exc_type, SystemExit) and not debugger_attached()
+        if exit_with_error and 'TORCHELASTIC_ERROR_FILE' in os.environ:
+            # torchrun's error file and failure summary get this exception; @record does not record SystemExit. Written
+            # first: torchrun names the earliest failure as the root cause, and the other ranks may time out while this
+            # rank is still exiting (in wandb's exit, for example)
+            from torch.distributed.elastic.multiprocessing.errors import ErrorHandler
+            ErrorHandler().record_exception(exc_val)
         self._disposed = True
         if self.profiler is not None:
             self.profiler.disable()
-        exception_raised = exc_type is not None
         if self.wandb_instance is not None:
             self.wandb_instance.__exit__(exc_type, exc_val, exc_tb)
         else:
@@ -138,8 +145,11 @@ class GlobalContext:
         del self.wandb_instance
         del self.output_stream_redirector
         gc.collect()
-        cleanup_torch_distributed()
-        if exception_raised and not issubclass(exc_type, SystemExit) and not debugger_attached():
+        if not exception_raised:
+            # skipped after an exception: the other ranks may never reach the barrier, and destroying an NCCL process
+            # group waits for them as well; this rank exits instead, and torchrun then stops the other ranks of its node
+            cleanup_torch_distributed()
+        if exit_with_error:
             raise SystemExit(1)
         return False
 
