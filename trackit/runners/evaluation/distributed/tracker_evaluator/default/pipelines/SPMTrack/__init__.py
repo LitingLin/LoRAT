@@ -280,6 +280,16 @@ class SPMTrack_EvaluationPipeline(TrackingPipeline):
                 # 裁剪当前frame留作memory
                 for task_input_data in data.tasks:
                     if task_input_data.id == task_id:
+                        if np.array_equal(predicted_bounding_box_on_full_search_image[:2],
+                                          predicted_bounding_box_on_full_search_image[2:]):
+                            # the template crop around a box clipped to a point (a prediction beyond the frame on
+                            # both axes) divides by zero: repeat the last memory frame instead
+                            context.temporary_objects['memory_new_z_curated'][task_id] = None
+                            context.temporary_objects['memory_new_z_curated_norm'][task_id] = None
+                            context.temporary_objects['memory_new_z_curated_bbox'][task_id] = None
+                            context.temporary_objects['memory_new_z_curation_parameter'][task_id] = None
+                            self.memory_frames[task_id].append(self.memory_frames[task_id][-1])
+                            break
                         tracked_img = task_input_data.tracker_do_tracking_context.input_data['image']
                         template_curation_parameter = get_siamfc_cropping_params(predicted_bounding_box_on_full_search_image, 2.0, np.array(self.template_image_size)) # 2, [196,196]
                         new_z_curated, new_z_image_mean, new_template_curation_parameter = apply_siamfc_cropping(

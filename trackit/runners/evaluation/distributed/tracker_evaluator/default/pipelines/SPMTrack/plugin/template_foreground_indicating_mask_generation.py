@@ -103,6 +103,9 @@ class TemplateFeatForegroundMaskGeneration(TrackingPipelinePlugin):
         if 'memory_new_z_curated' in context.temporary_objects:
             for task_id in context.temporary_objects['memory_new_z_curated'].keys():
                 bbox = context.temporary_objects['memory_new_z_curated_bbox'][task_id]
+                if bbox is None:  # the pipeline repeated its last memory frame: repeat the last mask
+                    self.memory_masks[task_id].append(self.memory_masks[task_id][-1])
+                    continue
                 curation_parameter = context.temporary_objects['memory_new_z_curation_parameter'][task_id]
                 template_mask = torch.full((self.template_feat_size[1], self.template_feat_size[0]), self.background_value, dtype=torch.long)
                 template_cropped_bbox = get_foreground_bounding_box(bbox, curation_parameter, self.stride)

@@ -258,7 +258,12 @@ class DTPTrack_EvaluationPipeline(TrackingPipeline):
                 # memory update for the current frame
                 for task_input_data in data.tasks:
                     if task_input_data.id == task_id:
-                        if predicted_score >= self.update_criteria or (self.trust_initial_results and frame_index < self.num_templates):
+                        # the template crop around a box clipped to a point (a prediction beyond the frame on both
+                        # axes) divides by zero: the last memory frame is repeated instead, as for a low score
+                        box_is_point = np.array_equal(predicted_bounding_box_on_full_search_image[:2],
+                                                      predicted_bounding_box_on_full_search_image[2:])
+                        if not box_is_point and (predicted_score >= self.update_criteria or
+                                                 (self.trust_initial_results and frame_index < self.num_templates)):
                             tracked_img = task_input_data.tracker_do_tracking_context.input_data['image']
                             template_curation_parameter = get_siamfc_cropping_params(predicted_bounding_box_on_full_search_image, self.template_siamfc_cropping_area_factor, np.array(self.template_image_size))
                             new_z_curated, new_z_image_mean, new_template_curation_parameter = apply_siamfc_cropping(
@@ -272,7 +277,7 @@ class DTPTrack_EvaluationPipeline(TrackingPipeline):
                             context.temporary_objects['memory_new_z_curated_bbox'][task_id] = predicted_bounding_box_on_full_search_image
                             context.temporary_objects['memory_new_z_curation_parameter'][task_id] = new_template_curation_parameter
                         else:
-                            # score below update_criteria: repeat the last memory frame
+                            # score below update_criteria, or a box clipped to a point: repeat the last memory frame
                             context.temporary_objects['memory_new_z_curated'][task_id] = None
                             context.temporary_objects['memory_new_z_curated_norm'][task_id] = None
                             context.temporary_objects['memory_new_z_curated_bbox'][task_id] = None
