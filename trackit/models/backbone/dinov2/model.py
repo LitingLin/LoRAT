@@ -56,16 +56,17 @@ def interpolate_pos_encoding(pos_embed, new_size, old_size = None, num_prefix_to
     else:
         pos_embed_prefix, pos_embed = None, pos_embed
 
+    # new_size and old_size are (W, H); F.interpolate takes the output size and the scale factors as (H, W)
     kwargs = {}
     if interpolate_offset:
         # Historical kludge: add a small number to avoid floating point error in the interpolation, see https://github.com/facebookresearch/dino/issues/8
         # Note: still needed for backward-compatibility, the underlying operators are using both output size and scale factors
         sx = float(new_size[0] + interpolate_offset) / old_size[0]
         sy = float(new_size[1] + interpolate_offset) / old_size[1]
-        kwargs["scale_factor"] = (sx, sy)
+        kwargs["scale_factor"] = (sy, sx)
     else:
         # Simply specify an output size instead of a scale factor
-        kwargs["size"] = new_size
+        kwargs["size"] = (new_size[1], new_size[0])
     pos_embed = nn.functional.interpolate(
         pos_embed.to(torch.float32).reshape(1, old_size[1], old_size[0], dim).permute(0, 3, 1, 2),
         mode="bicubic",

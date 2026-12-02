@@ -65,10 +65,10 @@ class LoRAT_DINOv2(nn.Module, ModelInputDataSelfDescriptionMixin):
     def freeze_for_peft(self, pos_embed_trainable: bool):
         to_freeze = [self.patch_embed.parameters(),
             self.blocks.parameters(),
-            (self.norm,)]
+            self.norm.parameters()]
         if not pos_embed_trainable:
             to_freeze.append((self.z_pos_embed, self.x_pos_embed))
-        for p in chain(to_freeze):
+        for p in chain.from_iterable(to_freeze):
             p.requires_grad = False
 
     def get_sample_data(self, batch_size: int,

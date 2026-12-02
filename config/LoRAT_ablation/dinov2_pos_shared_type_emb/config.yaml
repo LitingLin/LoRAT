@@ -20,7 +20,7 @@ common:
   normalization: "imagenet"
 
 model:
-  type: "dinov2_full_finetune_input_embedding_ablation"
+  type: "dinov2_input_embedding_ablation"
   backbone:
     type: "DINOv2"
     parameters:

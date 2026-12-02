@@ -67,6 +67,7 @@ class CustomEvaAttention(nn.Module):
             x,
             rope: Optional[torch.Tensor] = None,
             attn_mask: Optional[torch.Tensor] = None,
+            is_causal: bool = False,
     ):
         B, N, C = x.shape
 
@@ -89,10 +90,14 @@ class CustomEvaAttention(nn.Module):
                 q, k, v,
                 attn_mask=attn_mask,
                 dropout_p=self.attn_drop.p if self.training else 0.,
+                is_causal=is_causal,
             )
         else:
             q = q * self.scale
             attn = (q @ k.transpose(-2, -1))
+            if is_causal:
+                causal_mask = torch.ones(N, N, dtype=torch.bool, device=attn.device).triu(1)
+                attn = attn.masked_fill(causal_mask, float("-inf"))
             attn = attn.softmax(dim=-1)
             if attn_mask is not None:
                 attn_mask = attn_mask.to(torch.bool)
