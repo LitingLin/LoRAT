@@ -245,12 +245,14 @@ data:
             split: "test"
           handlers:
             - type: "one_pass_evaluation_compatible"
+              file_name: "vasttrack_ope_results"
             - type: "external/PyTracking"
               file_name: "vasttrack_results"
         - match:
             name_regex: ".*"
           handlers:
             - type: "one_pass_evaluation_compatible"
+              file_name: "ope_results"
             - type: "external/PyTracking"
               file_name: "results"
 

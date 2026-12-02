@@ -8,6 +8,7 @@
           name_regex: ".*"
         handlers:
           - type: "one_pass_evaluation_compatible"
+            file_name: "ope_results"
           - type: "external/PyTracking"
             file_name: "results"
   - path: "run.data.eval.sampler"
