@@ -164,9 +164,21 @@ def _on_folder_moved(dumped_file_paths: _DumpedFilePaths, folder_path: str, new_
             dumped_file_paths.model_state_path = None
 
 
+def _remove_tree(folder_path: str) -> bool:
+    # A folder may hold a file that is still open, such as the model file a model manager loaded and holds. Where an
+    # open file cannot be removed (Windows) or keeps its folder (NFS), the removal fails: the folder is left and the
+    # dumper goes on with a warning.
+    try:
+        shutil.rmtree(folder_path)
+        return True
+    except OSError as e:
+        print(f'checkpoint: warning: failed to remove folder {folder_path}: {e}', flush=True)
+        return False
+
+
 def _remove_folder(folder_path: str, dumped_file_paths: _DumpedFilePaths):
     if is_rank_0_process() and os.path.isdir(folder_path):
-        shutil.rmtree(folder_path)
+        _remove_tree(folder_path)
     _on_folder_moved(dumped_file_paths, folder_path, None)
 
 
@@ -213,8 +225,7 @@ class RegularCheckpointDumper(_CheckpointDumper):
             if remove_old:
                 epoch_to_remove = min(self._saved_epochs_or_steps)
                 folder_to_remove = os.path.join(self._output_path, self._get_folder_name(epoch_to_remove))
-                if is_rank_0_process():
-                    shutil.rmtree(folder_to_remove)
+                if is_rank_0_process() and _remove_tree(folder_to_remove):
                     print('checkpoint: max_to_keep activated, removed folder', folder_to_remove, flush=True)
                 _on_folder_moved(dumped_file_paths, folder_to_remove, None)
                 self._saved_epochs_or_steps.remove(epoch_to_remove)

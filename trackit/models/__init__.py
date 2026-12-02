@@ -5,7 +5,7 @@ import torch
 import torch.nn as nn
 from dataclasses import dataclass
 from functools import partial
-from typing import Protocol, Optional, Callable, Mapping, Any, Sequence, List, Union, Iterable
+from typing import Protocol, Optional, Callable, Mapping, Any, Sequence, List, Union, Iterable, BinaryIO
 from weakref import WeakValueDictionary
 import safetensors.torch
 
@@ -330,9 +330,13 @@ class ModelManager:
 
     def load_state_dict_from_file(self, state_file: str, strict: bool = False, print_missing: bool = True):
         assert self._version == 0
-        self._states_to_be_load.append(lambda model, device: _load_state_dict_from_file(model, state_file, device, strict, print_missing))
+        # the loader registered here holds the file open, and the model instances created or refreshed later read it
+        # through this handle: a checkpoint dumper of the run may rename or remove the folder that holds it in the
+        # meantime. The file is closed when the loader is released.
+        state_file_handle = open(state_file, 'rb')
+        self._states_to_be_load.append(lambda model, device: _load_state_dict_from_file(model, state_file_handle, device, strict, print_missing))
         for model in self._model_instance_cache.values():
-            _load_state_dict_from_file(model._model, state_file, model._device, strict, print_missing)
+            _load_state_dict_from_file(model._model, state_file_handle, model._device, strict, print_missing)
 
     def state_dict(self, exclude_frozen_parameters: bool = False, exclude_buffers: bool = True) -> Optional[dict[str, Any]]:
         return self._latest_model_state.state_dict(exclude_frozen_parameters, exclude_buffers)
@@ -413,12 +417,13 @@ def _load_state_dict(model: nn.Module, state_dict: dict[str, Any],
         raise RuntimeError(f'unexpected keys in state_dict: {unexpected}')
 
 
-def _load_state_dict_from_file(model: nn.Module, state_file: str, device: torch.device,
+def _load_state_dict_from_file(model: nn.Module, state_file: BinaryIO, device: torch.device,
                                strict: bool = False, print_missing: bool = True):
-    if state_file.endswith(('.safetensors', '.bin')):
-        if isinstance(device, torch.device):
-            device = str(device)
-        state_dict = safetensors.torch.load_file(state_file, device=device)
+    state_file.seek(0)
+    if state_file.name.endswith(('.safetensors', '.bin')):
+        # on the model's device, as safetensors.torch.load_file(path, device) gave them: the LoRA merge in
+        # load_state_dict computes where the loaded tensors are
+        state_dict = {name: tensor.to(device) for name, tensor in safetensors.torch.load(state_file.read()).items()}
         missing, unexpected = model.load_state_dict(state_dict, strict=strict)
     else:
         if is_torch_version_greater_or_equal((1, 13)):
