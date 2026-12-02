@@ -1,5 +1,5 @@
 !concat
-- !include "evaluation.yaml"
+- !include "../../_mixin/evaluation.yaml"
 - - path: "run.data.eval.type"
     value: "siamese_tracker_eval_vot"
   - path: "run.profiling.enabled"
