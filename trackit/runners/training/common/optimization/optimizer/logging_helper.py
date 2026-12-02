@@ -8,7 +8,7 @@ class OptimizerLoggingHelper:
         self._weight_decay_monitoring_index = _find_valid_param_group(optimizer, 'weight_decay')
 
         if self._lr_monitoring_index >= 0 and 'lr' in optimizer.param_groups[self._lr_monitoring_index]:
-            self._lr_scaling_ratio = initial_lr / optimizer.param_groups[0]['lr']
+            self._lr_scaling_ratio = initial_lr / optimizer.param_groups[self._lr_monitoring_index]['lr']
         else:
             self._lr_scaling_ratio = 1
         if self._weight_decay_monitoring_index >= 0 and 'weight_decay' in optimizer.param_groups[self._weight_decay_monitoring_index]:

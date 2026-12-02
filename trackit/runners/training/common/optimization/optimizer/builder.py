@@ -13,7 +13,6 @@ def build_optimizer(model: nn.Module, criterion: Optional[nn.Module],
                     device: torch.device, max_grad_norm: Optional[float], zero_grad_set_to_none: bool = False):
     clip_max_grad_norm_fused_by_optimizer = False
     is_apex_optimizer = False
-    optimizer_param_groups = parse_optimizer_per_params_config(model, criterion, optimizer_config)
     lr = optimizer_config['lr']
     if 'lr_auto_scaling' in optimizer_config:
         lr_auto_scaling_config = optimizer_config['lr_auto_scaling']
@@ -22,13 +21,17 @@ def build_optimizer(model: nn.Module, criterion: Optional[nn.Module],
         effective_batch_size = batch_size * world_size * grad_accumulation_steps
         if effective_batch_size != lr_auto_scaling_reference_batch_size:
             if lr_auto_scaling_config['type'] == 'linear':
-                lr_scaling_ratio = (batch_size * get_world_size()) / lr_auto_scaling_reference_batch_size
+                lr_scaling_ratio = effective_batch_size / lr_auto_scaling_reference_batch_size
             elif lr_auto_scaling_config['type'] == 'sqrt':
-                lr_scaling_ratio = math.sqrt(batch_size * get_world_size() / lr_auto_scaling_reference_batch_size)
+                lr_scaling_ratio = math.sqrt(effective_batch_size / lr_auto_scaling_reference_batch_size)
             else:
                 raise NotImplementedError(f'Unknown lr_auto_scaling type: {lr_auto_scaling_config["type"]}')
             lr *= lr_scaling_ratio
             print(f'lr scaled by {lr_scaling_ratio} to {lr}, rule type: {lr_auto_scaling_config["type"]}')
+            # the per-parameter rules derive their lr from this one (lr_mult, vit_lr_layer_decay); an lr given
+            # in a rule is used as written
+            optimizer_config = dict(optimizer_config, lr=lr)
+    optimizer_param_groups = parse_optimizer_per_params_config(model, criterion, optimizer_config)
     weight_decay = optimizer_config['weight_decay']
 
     optimizer_parameters = {'lr': lr, 'weight_decay': weight_decay}

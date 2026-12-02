@@ -203,7 +203,7 @@ def build_default_application(config: dict, runtime_vars,
             if data_pipeline_name in data_pipelines_on_main_process:
                 this_data_pipelines_on_main_process = data_pipelines_on_main_process[data_pipeline_name]
                 for data_pipeline_on_main_process in this_data_pipelines_on_main_process:
-                    runner.register_data_pipeline(data_pipeline_name, data_pipeline_on_main_process)
+                    runner.register_data_pipeline(task_name, data_pipeline_on_main_process)
 
         runner_context = RunnerContext(runner_name,
                                         MappingProxyType(build_context.variables))

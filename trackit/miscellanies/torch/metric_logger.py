@@ -173,6 +173,8 @@ class LocalMetricLogger(object):
                 loss_str.append(f"{name}: {meter.global_avg:.4f}")
         else:
             for name, meter in self.meters.items():
+                if meter.count == 0:  # no value yet, e.g. before the first update of an epoch with gradient accumulation
+                    continue
                 loss_str.append(f"{name}: {str(meter)}")
         return self.delimiter.join(loss_str)
 

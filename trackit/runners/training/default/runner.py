@@ -176,8 +176,7 @@ class DefaultTrainer(Runner):
                     create_graph=is_second_order,
                     update_grad=update_grad)
 
-                metrics = get_loss_metrics(criterion_output)
-                self._metric_accumulator.update(metrics)
+                self._metric_accumulator.update(get_loss_metrics(criterion_output))
                 stat = {'lr': self._optimizer_logging_helper.get_lr(),
                         'weight_decay': self._optimizer_logging_helper.get_weight_decay()}
                 if loss_scale is not None:
@@ -221,6 +220,14 @@ class DefaultTrainer(Runner):
             if metrics is not None:
                 if len(metrics) > 0:
                     get_current_metric_logger().log(metrics)
+            elif self.is_train:
+                # a micro-step of gradient accumulation: the console and the per-epoch summaries get nothing, so they
+                # count each micro-batch once (in the mean logged at the update); the per-iteration wandb logger, which
+                # writes every n-th iteration only, gets the metrics of the latest update, so that its entries that fall
+                # on micro-steps hold them
+                latest_update_metrics = self._metric_accumulator.get()
+                if latest_update_metrics:
+                    get_current_metric_logger().log(wandb=latest_update_metrics)
 
     def get_state(self, *_) -> dict:
         if hasattr(self._optimizer, 'consolidate_state_dict'):
@@ -293,5 +300,7 @@ class MetricAccumulator:
                 self._metrics.append(None)
             self._step += 1
 
-    def get(self):
+    def get(self):  # the metrics of the latest update, None before the first update
+        if self._accumulated is None:
+            return None
         return self._accumulated.wait_and_get()
