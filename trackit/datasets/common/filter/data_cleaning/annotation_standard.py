@@ -17,7 +17,10 @@ class DataCleaning_AnnotationStandard(_BaseFilter):
             self.bounding_box_coordinate_system = bounding_box_coordinate_system
 
     def serialize(self):
+        # None (keep the dataset's own format / coordinate system) is stored as None and comes back as None
+        # through deserialize -> __init__
         return self.__class__.__name__, {
-            'bounding_box_format': self.bounding_box_format.name,
-            'bounding_box_coordinate_system': self.bounding_box_coordinate_system.name
+            'bounding_box_format': None if self.bounding_box_format is None else self.bounding_box_format.name,
+            'bounding_box_coordinate_system': None if self.bounding_box_coordinate_system is None
+            else self.bounding_box_coordinate_system.name
         }
