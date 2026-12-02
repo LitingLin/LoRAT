@@ -23,6 +23,9 @@ def _get_program_command(args, unknown_args):
 
 
 def setup_sweep(args, unknown_args, project_name):
+    assert '--enable_wandb' in unknown_args, ('wandb must be enabled for hyper-parameter search: add --enable_wandb, '
+                                              'which sweep.py passes on to the trials (run.sh adds it unless '
+                                              '--disable_wandb is given)')
     sweep_config = get_sweep_config(args)['tune']
     sweep_config['program'], sweep_config['command'] = _get_program_command(args, unknown_args)
 

@@ -11,7 +11,7 @@ def setup_sweep_argparse():
     arg_parser.add_argument('--sweep_id', type=str)
     arg_parser.add_argument('--agents_run_limit', type=int)
     arg_parser.add_argument('--run_id', type=str)
-    arg_parser.add_argument('--output_dir', type=str)
+    arg_parser.add_argument('--output_dir', type=str, required=True)
     arg_parser.add_argument('--mixin_config', type=str, action='append')
     return arg_parser
 

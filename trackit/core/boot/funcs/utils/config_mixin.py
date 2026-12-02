@@ -27,7 +27,7 @@ def load_static_mixin_config(args):
     configs = []
     for mixin_config in args.mixin_config:
         mixin_config = mixin_config + '.yaml'
-        if mixin_config.startswith('/' or '\\'):
+        if mixin_config.startswith(('/', '\\')):
             config_path = os.path.join(args.config_path, mixin_config[1:])
             assert os.path.exists(config_path), 'mixin config not found: {}'.format(config_path)
         else:

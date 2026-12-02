@@ -154,6 +154,9 @@ class GlobalContext:
         return False
 
 def init_global_context(runtime_vars, config: dict):
+    # a sweep trial takes its parameters and its run id (the name of its output directory) from its wandb run
+    assert runtime_vars.enable_wandb or not runtime_vars.do_sweep, \
+        'wandb must be enabled for hyper-parameter search (--do_sweep): add --enable_wandb'
     init_torch_distributed(runtime_vars.device)
 
     apply_environment_variables()

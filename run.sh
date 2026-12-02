@@ -42,6 +42,11 @@ if [[ $# -eq 0 ]]; then
     exit 1
 fi
 
+if [[ "$1" == "-h" || "$1" == "--help" || "$2" == "-h" || "$2" == "--help" ]]; then
+    print_help
+    exit 0
+fi
+
 output_dir=""
 
 use_git=false

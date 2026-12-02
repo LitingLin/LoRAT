@@ -13,12 +13,7 @@ from .mixin_rule import apply_mixin_rule
 class CustomLoader(Loader):
     def __init__(self, stream, const_values: Mapping | None = None):
         self._root = os.path.split(stream.name)[0]
-        self.yaml_constructors['!include'] = self.__class__.include
-        self.yaml_constructors['!concat'] = self.__class__.concat
-        self.yaml_constructors['!combine'] = self.__class__.combine
         self._const_values = const_values
-        if const_values is not None:
-            self.yaml_constructors['!const'] = self.__class__.const
 
         super(CustomLoader, self).__init__(stream)
 
@@ -30,12 +25,16 @@ class CustomLoader(Loader):
         return load_yaml(filename, self._const_values)
 
     def const(self, node):
+        if self._const_values is None:  # loaded without constants: !const is an unknown tag
+            return self.construct_undefined(node)
         if isinstance(node, yaml.ScalarNode):
             const_name = self.construct_scalar(node)
             return self._const_values[const_name]
-        elif isinstance(node, yaml.SequenceNode):
-            const_name = self.construct_sequence(node)
-            return self._const_values[const_name]
+        elif isinstance(node, yaml.SequenceNode):  # a path of nested keys, as in get_global_constant(*paths)
+            value = self._const_values
+            for const_name in self.construct_sequence(node):
+                value = value[const_name]
+            return value
         else:
             raise TypeError('!const tag must be a scalar or sequence')
 
@@ -76,6 +75,13 @@ class CustomLoader(Loader):
                 raise TypeError('__mixin__ must be a mapping or a sequence of mappings')
 
         return base_config
+
+# add_constructor gives CustomLoader its own copy of the constructor table; the inherited table is the one of PyYAML's
+# SafeConstructor, which yaml.safe_load uses as well
+CustomLoader.add_constructor('!include', CustomLoader.include)
+CustomLoader.add_constructor('!concat', CustomLoader.concat)
+CustomLoader.add_constructor('!combine', CustomLoader.combine)
+CustomLoader.add_constructor('!const', CustomLoader.const)
 
 def load_yaml(path: str, const_values: Mapping | None = None):
     loader_cls = CustomLoader

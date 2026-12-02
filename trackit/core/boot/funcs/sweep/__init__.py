@@ -8,12 +8,13 @@ from trackit.core.runtime.utils.custom_yaml_loader import load_yaml
 def get_sweep_config(args):
     if args.sweep_config is not None:
         sweep_config = args.sweep_config + '.yaml'
-        if args.sweep_config.startswith('/' or '\\'):
+        if args.sweep_config.startswith(('/', '\\')):
             config_path = os.path.join(args.config_path, sweep_config)
         else:
             config_path = os.path.join(args.config_path, args.method_name, args.config_name, 'sweep', sweep_config)
     else:
-        config_path = os.path.join(args.config_path, args.method_name, args.config_name, 'sweep', 'sweep.yaml')
+        raise ValueError('no sweep config given: --sweep_config <name> (run.sh: --alt_sweep_config <name>) loads '
+                         'config/<method>/<config>/sweep/<name>.yaml')
     config = load_yaml(config_path)
     return config
 
