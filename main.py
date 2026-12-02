@@ -4,7 +4,7 @@ from trackit.core.boot.main import main
 
 
 def setup_arg_parser():
-    parser = argparse.ArgumentParser('TracKit entry script', add_help=False)
+    parser = argparse.ArgumentParser('TracKit entry script')
     parser.add_argument('method_name', type=str, help='Name of the method to execute (config/{method_name})')
     parser.add_argument('config_name', type=str, help='Name of the config file to use (config/{method_name}/{config_name})')
     parser.add_argument('--output_dir', help='Directory path where to save outputs, checkpoints, and results, saved in {output_dir}/{run_id}/')
