@@ -9,12 +9,19 @@ def get_LoRATv2_build_context(config: dict):
     return ModelBuildContext(lambda impl_advice: build_LoRATv2_model(config, impl_advice),
                              lambda impl_advice: get_LoRATv2_build_string(config, impl_advice))
 
+
+_flash_attn_fallback_printed = False
+
+
 def build_LoRATv2_model(config: dict, model_impl_suggestions: ModelImplementationSuggestions):
+    global _flash_attn_fallback_printed
     model_config = config['model']
     common_config = config['common']
     enable_flash_attn = model_config['enable_flash_attn'] and not model_impl_suggestions.torch_jit_trace_compatible
     if enable_flash_attn and model_impl_suggestions.device.type != 'cuda':
-        print('enable_flash_attn needs a CUDA device, the model is built with the PyTorch attention instead.')
+        if not _flash_attn_fallback_printed:
+            print('enable_flash_attn needs a CUDA device, the model is built with the PyTorch attention instead.')
+            _flash_attn_fallback_printed = True
         enable_flash_attn = False
     backbone = build_backbone(model_config['backbone'], model_impl_suggestions.load_pretrained,
                               device=model_impl_suggestions.device, dtype=model_impl_suggestions.dtype)
