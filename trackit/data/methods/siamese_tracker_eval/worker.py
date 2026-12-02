@@ -59,9 +59,9 @@ class SiameseTrackEvaluationDataInputWorker(torch.utils.data.dataset.Dataset):
             self._background_io_threads = concurrent.futures.ThreadPoolExecutor(self._num_io_threads)
 
     def worker_shutdown(self):
-        if self._num_io_threads > 0:
+        if self._background_io_threads is not None:
             self._background_io_threads.shutdown()
-        self._background_io_threads = None
+            self._background_io_threads = None
 
     def __getitem__(self, iteration: int):
         if self._background_io_threads is None:

@@ -79,9 +79,9 @@ class SiameseTrackerTrainingDataWorker(torch.utils.data.Dataset):
         self.transform = data_transform
 
     def worker_shutdown(self):
-        if self.num_io_threads > 0:
+        if self.background_io_threads is not None:
             self.background_io_threads.shutdown()
-        self.background_io_threads = None
+            self.background_io_threads = None
 
     def __getitems__(self, job_indices: Sequence[int]):
         # (seed, rank, epoch, is_train), read on every call: with num_workers 0 the main process keeps this object

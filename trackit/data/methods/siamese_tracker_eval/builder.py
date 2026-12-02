@@ -27,6 +27,11 @@ def build_siamese_tracker_eval_data_pipeline(data_config: dict, build_context: B
     data_processor = build_data_transform(data_config['transform'], config, dtype=dtype)
 
     worker = SiameseTrackEvaluationDataInputWorker(datasets, sampler, data_processor, num_io_threads)
+    if num_workers == 0:
+        # the main process keeps the data worker for the whole run: shut it down at every epoch end, as worker
+        # processes take their copies with them when they exit
+        build_context.services.event.register_on_epoch_end_event_listener(
+            lambda epoch, is_train: worker.worker_shutdown())
     data_loader = build_dataloader(worker, batch_size=None,
                                    num_workers=num_workers, build_context=build_context,
                                    do_shuffle=False, collate_fn=None)
