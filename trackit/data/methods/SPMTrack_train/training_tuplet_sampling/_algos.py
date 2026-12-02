@@ -47,12 +47,12 @@ def _get_random_index(length, mask, rng_engine: np.random.Generator):
 
 
 def _get_search_frame_candidates(z_index: int, length: int, frame_range: Optional[int], mask: Optional[np.ndarray] = None,
-                                 sampling_method: SiamesePairSamplingMethod = SiamesePairSamplingMethod.causal) -> Tuple[Optional[np.ndarray], bool]:
+                                 sampling_method: SiamesePairSamplingMethod = SiamesePairSamplingMethod.causal) -> Tuple[np.ndarray, bool]:
     frame_range_extendable = False
     if sampling_method == SiamesePairSamplingMethod.causal:
         x_frame_begin = z_index + 1
         if x_frame_begin >= length:
-            return None, frame_range_extendable
+            return np.empty(0, dtype=np.int64), frame_range_extendable
         if frame_range is not None:
             x_frame_end = z_index + frame_range + 1
             if x_frame_end >= length:
@@ -62,11 +62,11 @@ def _get_search_frame_candidates(z_index: int, length: int, frame_range: Optiona
         else:
             x_frame_end = length
         if x_frame_begin >= x_frame_end:
-            return None, frame_range_extendable
+            return np.empty(0, dtype=np.int64), frame_range_extendable
     elif sampling_method == SiamesePairSamplingMethod.reverse_causal:
         x_frame_end = z_index
         if x_frame_end == 0:
-            return None, frame_range_extendable
+            return np.empty(0, dtype=np.int64), frame_range_extendable
         if frame_range is not None:
             x_frame_begin = z_index - frame_range
             if x_frame_begin > 0:
@@ -76,7 +76,7 @@ def _get_search_frame_candidates(z_index: int, length: int, frame_range: Optiona
         else:
             x_frame_begin = 0
         if x_frame_begin >= x_frame_end:
-            return None, frame_range_extendable
+            return np.empty(0, dtype=np.int64), frame_range_extendable
     elif sampling_method == SiamesePairSamplingMethod.interval:
         if frame_range is not None:
             x_frame_begin = z_index - frame_range
@@ -110,9 +110,6 @@ def _get_search_frame_candidates(z_index: int, length: int, frame_range: Optiona
             x_candidate_indices = np.delete(x_candidate_indices, z_index - x_frame_begin)
     else:
         raise NotImplementedError
-
-    if len(x_candidate_indices) == 0:
-        x_candidate_indices = None
 
     return x_candidate_indices, frame_range_extendable
 
@@ -152,11 +149,10 @@ def _do_siamfc_pair_sampling(length: int, frame_range: Optional[int], mask: np.n
 
         z_candidate_indices, _ = _get_search_frame_candidates(base_z_index, length, frame_range, mask, sampling_method) # 要选剩余的templates
 
-        if z_candidate_indices is None:
-            print("z_candidate_indices is None! Try again.")
+        if len(z_candidate_indices) == 0:
+            print("z_candidate_indices is empty! Try again.")
             continue
 
-        assert z_candidate_indices is not None
         if len(z_candidate_indices) < num_template_frames:
             cnt += 1
             continue
