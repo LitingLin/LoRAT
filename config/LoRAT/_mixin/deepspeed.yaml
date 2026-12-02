@@ -42,7 +42,7 @@
         type: "GIoU"
         weight: 1.
     save_torch_state_dict: true
-    enable_torch_compile: true
+    enable_torch_compile: false
 
 - path:
     - "run.data.train"
