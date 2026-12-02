@@ -239,6 +239,14 @@ data:
             - type: "external/TrackingNet"
               file_name: "TrackingNet-test"
               bbox_rasterize: true
+        # VastTrack test in its own results file: some of its sequence names differ from LaSOT's only in letter case
+        - match:
+            name: "VastTrack"
+            split: "test"
+          handlers:
+            - type: "one_pass_evaluation_compatible"
+            - type: "external/PyTracking"
+              file_name: "vasttrack_results"
         - match:
             name_regex: ".*"
           handlers:
