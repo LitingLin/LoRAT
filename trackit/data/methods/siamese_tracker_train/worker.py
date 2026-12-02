@@ -28,7 +28,7 @@ def _decode(to_decode: SamplingResult_Element, datasets: Sequence[TrackingDatase
     else:
         object_bbox = rng_engine.random(4, dtype=np.float64)
         object_bbox = bbox_cxcywh_to_xyxy(object_bbox)
-        object_bbox *= np.repeat(frame.get_frame_size(), 2)
+        object_bbox *= np.tile(frame.get_frame_size(), 2)
     return SOTFrameInfo(image_getter, object_bbox, object_exists, dataset, sequence, track, frame)
 
 

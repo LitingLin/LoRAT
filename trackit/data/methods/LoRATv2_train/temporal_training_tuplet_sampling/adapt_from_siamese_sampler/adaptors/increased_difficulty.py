@@ -28,7 +28,7 @@ class IncreasedDifficultyAuxFrameSampling(TemporalTrainingSampleAdaptor):
             aux_frame_index = rng_engine.choice(aux_frame_index_candidates)
 
         search_regions = [siamese_training_pair.z, siamese_training_pair.x]
-        search_region_is_object_existence = [siamese_training_pair.is_positive] + [True] * (len(search_regions) - 1)
+        search_region_is_object_existence = [True] * (len(search_regions) - 1) + [siamese_training_pair.is_positive]
 
         return TemporalTrackerTrainingSamples_SamplingResult((SamplingResult_Element(z.dataset_index, z.sequence_index, z.track_id, aux_frame_index),),
                                                              tuple(search_regions),

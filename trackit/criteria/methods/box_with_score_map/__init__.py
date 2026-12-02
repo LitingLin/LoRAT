@@ -49,12 +49,13 @@ class SimpleCriteria(nn.Module):
 
         with torch.no_grad():
             groundtruth_response_map = torch.zeros((N, H * W),  dtype=torch.float32, device=predicted_score_map.device)
-            if self.iou_aware_classification_score:
-                groundtruth_response_map.index_put_(
-                    (positive_sample_batch_dim_index, positive_sample_feature_map_dim_index),
-                    bbox_overlaps(groundtruth_bboxes, predicted_bboxes, is_aligned=True, eps=self.eps))
-            else:
-                groundtruth_response_map[positive_sample_batch_dim_index, positive_sample_feature_map_dim_index] = 1.
+            if has_positive_samples:
+                if self.iou_aware_classification_score:
+                    groundtruth_response_map.index_put_(
+                        (positive_sample_batch_dim_index, positive_sample_feature_map_dim_index),
+                        bbox_overlaps(groundtruth_bboxes, predicted_bboxes, is_aligned=True, eps=self.eps))
+                else:
+                    groundtruth_response_map[positive_sample_batch_dim_index, positive_sample_feature_map_dim_index] = 1.
 
         cls_loss = self.cls_loss(predicted_score_map.view(N, -1), groundtruth_response_map).sum() / num_positive_samples
 

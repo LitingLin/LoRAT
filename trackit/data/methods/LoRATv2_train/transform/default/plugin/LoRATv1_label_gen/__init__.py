@@ -45,7 +45,7 @@ def label_assignment(bbox: np.ndarray, input_size: Tuple[int, int], output_size:
 
         return positive_sample_indices, bbox
     else:
-        return None, np.full((0, 4), np.nan, dtype=np.float32)
+        return None, np.full((4,), np.nan, dtype=np.float32)
 
 
 def _batch_collate_positive_sample_indices(positive_sample_indices_list: Iterable[np.ndarray]):

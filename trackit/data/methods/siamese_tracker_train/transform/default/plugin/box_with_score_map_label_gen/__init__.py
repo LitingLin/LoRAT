@@ -48,7 +48,7 @@ class BoxWithScoreMapLabelGenerator:
 
             data['label'] = positive_sample_indices, normalized_bbox
         else:
-            data['label'] = None, np.full((0, 4), np.nan, dtype=np.float32)
+            data['label'] = None, np.full((4,), np.nan, dtype=np.float32)
 
 
 def _batch_collate_positive_sample_indices(positive_sample_indices_list: Iterable[np.ndarray]):
