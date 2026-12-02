@@ -8,7 +8,7 @@ from trackit.core.runtime.metric_logger import get_current_local_metric_logger, 
 from trackit.data import MainProcessDataPipeline
 from trackit.data.protocol.train_input import TrainData
 from trackit.miscellanies.torch.distributed.reduce_dict import reduce_dict_async
-from trackit.models import ModelManager
+from trackit.models import ModelManager, _state_dict_exclude
 from trackit.runners import Runner
 from trackit.criteria.builder import build_criterion
 from ..common.optimization.optimizer.per_parameter_options.apply import parse_optimizer_per_params_config
@@ -93,7 +93,7 @@ class DeepSpeedTrainer(Runner):
             model = model_manager.create_unmanaged(self._device, dtype)
             criterion = build_criterion(self._criterion_config, self._device)
             model_with_criterion = ModelWithCriterion(model, criterion)
-            model_with_criterion.load_state_dict(self.engine_state_context.state_dict(False), strict=False)
+            model_with_criterion.load_state_dict(self.engine_state_context.state_dict(False, exclude_buffers=False), strict=False)
             model_with_criterion.eval()
             self.raw_model = model_with_criterion
         local_logger = get_current_local_metric_logger()
@@ -176,12 +176,14 @@ class DeepSpeedStateContext:
     def is_dumped(self):
         return self._dumped
 
-    def state_dict(self, exclude_frozen_params: bool) -> dict:
+    def state_dict(self, exclude_frozen_params: bool, exclude_buffers: bool = True) -> dict:
         state_dict = self.engine.module_state_dict(exclude_frozen_parameters=exclude_frozen_params)
+        # DeepSpeed has excluded the frozen parameters
+        state_dict = _state_dict_exclude(self.engine.module, state_dict, False, exclude_buffers)
         state_dict = {k[len('model.'):]: v for k, v in state_dict.items() if k.startswith('model.')}
         return state_dict
 
-    def save(self, folder_path: str, exclude_frozen_params: bool):
+    def save(self, folder_path: str, exclude_frozen_params: bool, exclude_buffers: bool = True):
         path = os.path.join(folder_path, 'deepspeed')
         assert not os.path.exists(path), f"Path {path} already exists."
         self.engine.save_checkpoint(path, exclude_frozen_parameters=exclude_frozen_params)
@@ -189,6 +191,7 @@ class DeepSpeedStateContext:
         if self.save_torch_state_dict:
             from deepspeed.utils.zero_to_fp32 import get_fp32_state_dict_from_zero_checkpoint
             state_dict = get_fp32_state_dict_from_zero_checkpoint(path, exclude_frozen_parameters=exclude_frozen_params)
+            state_dict = _state_dict_exclude(self.engine.module, state_dict, False, exclude_buffers)
             state_dict = {k[len('model.'):]: v for k, v in state_dict.items() if k.startswith('model.')}
             torch_model_path = os.path.join(folder_path, 'model.pth')
             torch.save(state_dict, torch_model_path)

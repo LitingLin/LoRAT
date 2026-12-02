@@ -4,6 +4,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 from dataclasses import dataclass
+from functools import partial
 from typing import Protocol, Optional, Callable, Mapping, Any, Sequence, List, Union, Iterable
 from weakref import WeakValueDictionary
 import safetensors.torch
@@ -75,12 +76,12 @@ class ModelInstance:
 
 
 class _custom_state_dict_fn(Protocol):
-    def __call__(self, exclude_frozen_parameters: bool) -> dict[str, Any]:
+    def __call__(self, exclude_frozen_parameters: bool, exclude_buffers: bool) -> dict[str, Any]:
         ...
 
 
 class _custom_model_state_save_fn(Protocol):
-    def __call__(self, folder_path: str, exclude_frozen_parameters: bool) -> str:
+    def __call__(self, folder_path: str, exclude_frozen_parameters: bool, exclude_buffers: bool) -> str:
         ...
 
 
@@ -105,14 +106,14 @@ class ModelState:
         self._state_dict_fn = state_dict_fn
         self._model_state_save_fn = model_state_save_fn
 
-    def state_dict(self, exclude_frozen_parameters: bool = False) -> Optional[dict[str, Any]]:
+    def state_dict(self, exclude_frozen_parameters: bool = False, exclude_buffers: bool = True) -> Optional[dict[str, Any]]:
         if self._model is not None:
-            if exclude_frozen_parameters:
-                return _state_dict_exclude_frozen_parameters(self._model.state_dict(keep_vars=True))
+            if exclude_frozen_parameters or exclude_buffers:
+                return _state_dict_exclude(self._model, self._model.state_dict(keep_vars=True), exclude_frozen_parameters, exclude_buffers)
             else:
                 return self._model.state_dict()
         elif self._state_dict_fn is not None:
-            return self._state_dict_fn(exclude_frozen_parameters)
+            return self._state_dict_fn(exclude_frozen_parameters, exclude_buffers)
         else:
             raise RuntimeError('ModelState: state_dict() called without available context')
 
@@ -130,29 +131,29 @@ class ModelState:
             self._state_dict_fn = offloaded_model_state.state_dict
             self._model_state_save_fn = offloaded_model_state.save
 
-    def save(self, folder_path: str, exclude_frozen_parameters: bool = False):
+    def save(self, folder_path: str, exclude_frozen_parameters: bool = False, exclude_buffers: bool = True):
         if self._model is not None:
             if self._prefer_safetensors:
                 file_path = os.path.join(folder_path, self._safetensors_file_name)
-                if exclude_frozen_parameters:
+                if exclude_frozen_parameters or exclude_buffers:
                     original_state_dict_fn = self._model.state_dict
-                    self._model.state_dict = _state_dict_fn_exclude_frozen_parameters.__get__(self._model, self._model.__class__)
+                    self._model.state_dict = partial(_state_dict_fn_exclude, self._model, original_state_dict_fn, exclude_frozen_parameters, exclude_buffers)
                     safetensors.torch.save_model(self._model, file_path)
                     self._model.state_dict = original_state_dict_fn
                 else:
                     safetensors.torch.save_model(self._model, file_path)
             else:
                 file_path = os.path.join(folder_path, self._model_state_file_name)
-                if exclude_frozen_parameters:
-                    state_dict = _state_dict_exclude_frozen_parameters(self._model.state_dict(keep_vars=True))
+                if exclude_frozen_parameters or exclude_buffers:
+                    state_dict = _state_dict_exclude(self._model, self._model.state_dict(keep_vars=True), exclude_frozen_parameters, exclude_buffers)
                 else:
                     state_dict = self._model.state_dict()
                 torch.save(state_dict, file_path)
             return file_path
         elif self._model_state_save_fn is not None:
-            return self._model_state_save_fn(folder_path, exclude_frozen_parameters)
+            return self._model_state_save_fn(folder_path, exclude_frozen_parameters, exclude_buffers)
         elif self._state_dict_fn is not None:
-            state_dict = self._state_dict_fn(exclude_frozen_parameters)
+            state_dict = self._state_dict_fn(exclude_frozen_parameters, exclude_buffers)
             if self._prefer_safetensors:
                 file_path = os.path.join(folder_path, self._safetensors_file_name)
             else:
@@ -173,22 +174,24 @@ def _default_save_dict_fn(state_dict: dict[str, Any], file_path: str, use_safete
 class _OffloadedModelState:
     def __init__(self, model: nn.Module, use_safetensors: bool, model_state_file_name: str):
         state_dict = model.state_dict(keep_vars=True)
-        frozen_parameters = tuple(k for k, v in state_dict.items() if isinstance(v, torch.Tensor) and not v.requires_grad)
+        frozen_parameters, buffers = _get_frozen_parameters_and_buffers(model, state_dict)
         state_dict = {k: v.detach().cpu() if isinstance(v, torch.Tensor) else v for k, v in state_dict.items()}
         self._state_dict = state_dict
         self._frozen_parameters = frozen_parameters
+        self._buffers = buffers
         self._use_safetensors = use_safetensors
         self._model_state_file_name = model_state_file_name
 
-    def save(self, folder_path: str, exclude_frozen_parameters: bool):
-        state_dict = self.state_dict(exclude_frozen_parameters)
+    def save(self, folder_path: str, exclude_frozen_parameters: bool, exclude_buffers: bool = True):
+        state_dict = self.state_dict(exclude_frozen_parameters, exclude_buffers)
         file_path = os.path.join(folder_path, self._model_state_file_name)
         _default_save_dict_fn(state_dict, file_path, self._use_safetensors)
         return file_path
 
-    def state_dict(self, exclude_frozen_parameters: bool):
-        if exclude_frozen_parameters:
-            state_dict = {k: v for k, v in self._state_dict.items() if k not in self._frozen_parameters}
+    def state_dict(self, exclude_frozen_parameters: bool, exclude_buffers: bool = True):
+        if exclude_frozen_parameters or exclude_buffers:
+            state_dict = {k: v for k, v in self._state_dict.items()
+                          if not (exclude_frozen_parameters and k in self._frozen_parameters or exclude_buffers and k in self._buffers)}
         else:
             state_dict = self._state_dict
         return state_dict
@@ -282,7 +285,7 @@ class ModelManager:
             if model_instance._version != self._version:
                 for load_fn in self._states_to_be_load:
                     load_fn(model_instance._model, device)
-                _load_state_dict(model_instance._model, self._latest_model_state.state_dict(), strict=False, print_missing=True)
+                _load_state_dict(model_instance._model, self._latest_model_state.state_dict(exclude_buffers=False), strict=False, print_missing=True)
                 model_instance._version = self._version
         else:
             with _ReproducibleHelper(self._rng_fixed_seed, device):
@@ -290,7 +293,7 @@ class ModelManager:
             for load_fn in self._states_to_be_load:
                 load_fn(model, device)
             if self._version > 0:
-                _load_state_dict(model, self._latest_model_state.state_dict(), strict=False, print_missing=True)
+                _load_state_dict(model, self._latest_model_state.state_dict(exclude_buffers=False), strict=False, print_missing=True)
             model_instance = ModelInstance(model, device, dtype, self._version, fingerprint_string, self)
             self._model_instance_cache[fingerprint_string] = model_instance
 
@@ -307,7 +310,7 @@ class ModelManager:
         for load_fn in self._states_to_be_load:
             load_fn(model, device)
         if self._version > 0:
-            _load_state_dict(model, self._latest_model_state.state_dict(), strict=False, print_missing=True)
+            _load_state_dict(model, self._latest_model_state.state_dict(exclude_buffers=False), strict=False, print_missing=True)
         return model
 
     def create_external_updater(self, model_state_dict_fn: _custom_state_dict_fn,
@@ -326,11 +329,11 @@ class ModelManager:
         for model in self._model_instance_cache.values():
             _load_state_dict_from_file(model._model, state_file, model._device, strict, print_missing)
 
-    def state_dict(self, exclude_frozen_parameters: bool = False) -> Optional[dict[str, Any]]:
-        return self._latest_model_state.state_dict(exclude_frozen_parameters)
+    def state_dict(self, exclude_frozen_parameters: bool = False, exclude_buffers: bool = True) -> Optional[dict[str, Any]]:
+        return self._latest_model_state.state_dict(exclude_frozen_parameters, exclude_buffers)
 
-    def save(self, folder_path: str, exclude_frozen_parameters: bool = False):
-        return self._latest_model_state.save(folder_path, exclude_frozen_parameters)
+    def save(self, folder_path: str, exclude_frozen_parameters: bool = False, exclude_buffers: bool = True):
+        return self._latest_model_state.save(folder_path, exclude_frozen_parameters, exclude_buffers)
 
     @property
     def version(self) -> int:
@@ -341,41 +344,56 @@ class ModelManager:
         self._latest_model_state.offload()
 
 
-def _state_dict_exclude_frozen_parameters(state_dict: dict):
-    return {k: v.detach() if isinstance(v, torch.Tensor) else v for k, v in state_dict.items() if not isinstance(v, torch.Tensor) or v.requires_grad}
+def _get_frozen_parameters_and_buffers(model: nn.Module, state_dict: dict, prefix: str = ''):
+    """The keys of state_dict (model.state_dict(prefix=prefix, keep_vars=True)) that exclude_frozen_parameters and
+    exclude_buffers remove: the tensors that are not buffers and do not require grad (the frozen parameters), and the
+    persistent buffers apart from the statistics of the BatchNorm modules, which training updates."""
+    buffers = {prefix + name for name, _ in model.named_buffers(remove_duplicate=False)}
+    batch_norm_statistics = {prefix + name for module_name, module in model.named_modules(remove_duplicate=False)
+                             if isinstance(module, nn.modules.batchnorm._BatchNorm)
+                             for name, _ in module.named_buffers(module_name, recurse=False)}
+    frozen_parameters = {k for k, v in state_dict.items()
+                         if isinstance(v, torch.Tensor) and not v.requires_grad and k not in buffers}
+    return frozen_parameters, buffers - batch_norm_statistics
 
 
-def _state_dict_fn_exclude_frozen_parameters(self: nn.Module, **kwargs):
+def _state_dict_exclude(model: nn.Module, state_dict: dict, exclude_frozen_parameters: bool, exclude_buffers: bool, prefix: str = ''):
+    frozen_parameters, buffers = _get_frozen_parameters_and_buffers(model, state_dict, prefix)
+    return {k: v.detach() if isinstance(v, torch.Tensor) else v for k, v in state_dict.items()
+            if not (exclude_frozen_parameters and k in frozen_parameters or exclude_buffers and k in buffers)}
+
+
+def _state_dict_fn_exclude(self: nn.Module, state_dict_fn, exclude_frozen_parameters: bool, exclude_buffers: bool, **kwargs):
     kwargs['keep_vars'] = True
-    state_dict = super(self.__class__, self).state_dict(**kwargs)
-    state_dict = _state_dict_exclude_frozen_parameters(state_dict)
+    state_dict = state_dict_fn(**kwargs)
+    state_dict = _state_dict_exclude(self, state_dict, exclude_frozen_parameters, exclude_buffers, kwargs.get('prefix', ''))
     return state_dict
 
 
-def _default_model_state_save_fn(model: nn.Module, folder_path: str, exclude_frozen_parameters: bool, use_safetensors: bool = True):
+def _default_model_state_save_fn(model: nn.Module, folder_path: str, exclude_frozen_parameters: bool, use_safetensors: bool = True,
+                                 exclude_buffers: bool = True):
     if use_safetensors:
         file_path = os.path.join(folder_path, 'model.safetensors')
-        if exclude_frozen_parameters:
+        if exclude_frozen_parameters or exclude_buffers:
             original_state_dict_fn = model.state_dict
-            model.state_dict = _state_dict_fn_exclude_frozen_parameters.__get__(model, model.__class__)
+            model.state_dict = partial(_state_dict_fn_exclude, model, original_state_dict_fn, exclude_frozen_parameters, exclude_buffers)
             safetensors.torch.save_model(model, file_path)
             model.state_dict = original_state_dict_fn
         else:
             safetensors.torch.save_model(model, file_path)
     else:
         file_path = os.path.join(folder_path, 'model.pth')
-        if exclude_frozen_parameters:
-            state_dict = _state_dict_exclude_frozen_parameters(model.state_dict(keep_vars=True))
+        if exclude_frozen_parameters or exclude_buffers:
+            state_dict = _state_dict_exclude(model, model.state_dict(keep_vars=True), exclude_frozen_parameters, exclude_buffers)
         else:
             state_dict = model.state_dict()
         torch.save(state_dict, file_path)
     return file_path
 
 
-def _get_state_dict(model: nn.Module, exclude_frozen_parameters: bool):
-    if exclude_frozen_parameters:
-        state_dict = model.state_dict(keep_vars=True)
-        state_dict = {k: v.detach() for k, v in state_dict.items() if v.requires_grad}
+def _get_state_dict(model: nn.Module, exclude_frozen_parameters: bool, exclude_buffers: bool = True):
+    if exclude_frozen_parameters or exclude_buffers:
+        state_dict = _state_dict_exclude(model, model.state_dict(keep_vars=True), exclude_frozen_parameters, exclude_buffers)
     else:
         state_dict = model.state_dict()
     return state_dict

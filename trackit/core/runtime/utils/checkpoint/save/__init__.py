@@ -75,7 +75,8 @@ class _CheckpointDumper_MetricAware:
 def _save_model_weight(model_state_saver: model_state_save_fn,
                        output_folder_path: str,
                        dumped_file_paths :_DumpedFilePaths,
-                       exclude_frozen_parameters: bool):
+                       exclude_frozen_parameters: bool,
+                       exclude_buffers: bool = True):
     if output_folder_path in dumped_file_paths.model_state_output_folder_paths:
         return
     if is_rank_0_process():
@@ -83,7 +84,7 @@ def _save_model_weight(model_state_saver: model_state_save_fn,
             output_path = _copy_to_folder(dumped_file_paths.model_state_path, output_folder_path)
             print(f'checkpoint: model weight copied from {dumped_file_paths.model_state_path} to {output_path}', flush=True)
         else:
-            output_path = model_state_saver(output_folder_path, exclude_frozen_parameters)
+            output_path = model_state_saver(output_folder_path, exclude_frozen_parameters, exclude_buffers)
             print(f'checkpoint: model weight --> {output_path}', flush=True)
             dumped_file_paths.model_state_path = output_path
     dumped_file_paths.model_state_output_folder_paths.append(output_folder_path)
@@ -109,7 +110,7 @@ def _save_application_state(application_state_getter: application_state_save_fn,
 class RegularCheckpointDumper(_CheckpointDumper):
     def __init__(self, output_path: str, epoch_or_step_selector: EpochOrStepSelector, dump_last: bool,
                  max_epoch_or_step: Optional[int], resumable: bool, max_to_keep: int, is_epoch_based: bool,
-                 exclude_frozen_parameters: bool
+                 exclude_frozen_parameters: bool, exclude_buffers: bool = True
                  ):
         self._output_path = output_path
         self._epoch_or_step_selector = epoch_or_step_selector
@@ -120,6 +121,7 @@ class RegularCheckpointDumper(_CheckpointDumper):
         self._saved_epochs_or_steps = set()
         self._is_epoch_based = is_epoch_based
         self._exclude_frozen_parameters = exclude_frozen_parameters
+        self._exclude_buffers = exclude_buffers
 
     def __call__(self, epoch_or_step: int, is_last: bool,
                  model_state_saver: Optional[model_state_save_fn],
@@ -151,7 +153,7 @@ class RegularCheckpointDumper(_CheckpointDumper):
 
         # dump model state
         if model_state_saver is not None:
-            _save_model_weight(model_state_saver, folder_path, dumped_file_paths, self._exclude_frozen_parameters)
+            _save_model_weight(model_state_saver, folder_path, dumped_file_paths, self._exclude_frozen_parameters, self._exclude_buffers)
 
         if self._resumable and application_state_getter is not None:
             # dump application state
@@ -167,7 +169,7 @@ class RegularCheckpointDumper(_CheckpointDumper):
 class BestCheckpointDumper(_CheckpointDumper_MetricAware):
     def __init__(self, output_path: str, metric_name: str, top_k: int,
                  epoch_or_step_selector: EpochOrStepSelector, dump_last: bool,
-                 resumable: bool, exclude_frozen_parameters: bool):
+                 resumable: bool, exclude_frozen_parameters: bool, exclude_buffers: bool = True):
         self._output_path = output_path
         self._metric_name = metric_name
         self._metric_name_slugified = slugify(metric_name, allow_unicode=True)
@@ -177,6 +179,7 @@ class BestCheckpointDumper(_CheckpointDumper_MetricAware):
         self._dump_last = dump_last
         self._resumable = resumable
         self._exclude_frozen_parameters = exclude_frozen_parameters
+        self._exclude_buffers = exclude_buffers
 
     def __call__(self, epoch_or_step: int, is_last: bool,
                  metrics: Dict[str, float],
@@ -217,7 +220,7 @@ class BestCheckpointDumper(_CheckpointDumper_MetricAware):
         _create_folder(folder_path)
 
         if model_state_saver is not None:
-            _save_model_weight(model_state_saver, folder_path, dumped_file_paths, self._exclude_frozen_parameters)
+            _save_model_weight(model_state_saver, folder_path, dumped_file_paths, self._exclude_frozen_parameters, self._exclude_buffers)
 
         if self._resumable and application_state_getter is not None:
             _save_application_state(application_state_getter, folder_path, dumped_file_paths)
@@ -238,10 +241,11 @@ class BestCheckpointDumper(_CheckpointDumper_MetricAware):
 
 
 class LatestCheckpointDumper(_CheckpointDumper):
-    def __init__(self, output_path: str, resumable: bool, exclude_frozen_parameters: bool):
+    def __init__(self, output_path: str, resumable: bool, exclude_frozen_parameters: bool, exclude_buffers: bool = True):
         self._output_path = output_path
         self._resumable = resumable
         self._exclude_frozen_parameters = exclude_frozen_parameters
+        self._exclude_buffers = exclude_buffers
 
     def __call__(self, epoch: int, is_last: bool,
                  model_state_saver: Optional[model_state_save_fn],
@@ -251,7 +255,7 @@ class LatestCheckpointDumper(_CheckpointDumper):
         _create_folder(folder_path)
 
         if model_state_saver is not None:
-            _save_model_weight(model_state_saver, folder_path, dumped_file_paths, self._exclude_frozen_parameters)
+            _save_model_weight(model_state_saver, folder_path, dumped_file_paths, self._exclude_frozen_parameters, self._exclude_buffers)
 
         if self._resumable and application_state_getter is not None:
             _save_application_state(application_state_getter, folder_path, dumped_file_paths)
