@@ -5,6 +5,7 @@ import torch
 import numpy as np
 from torch import nn
 
+from trackit.core.operator.numpy.bbox.utility.image import bbox_clip_to_image_boundary_
 from trackit.core.transforms.dataset_norm_stats import get_dataset_norm_stats_transform
 from trackit.core.utils.siamfc_cropping import apply_siamfc_cropping
 from trackit.data.protocol.eval_input import TrackerEvalData
@@ -71,7 +72,7 @@ class LoRATv2_Phase_2_TrackingPipeline(TrackingPipeline):
         self.all_tracking_template_image_mean_cache = CacheService(TensorCache(max_concurrent_tasks, (3,), self.device))
         self.curated_template_image_cache = torch.empty(curated_template_image_cache_shape, dtype=evaluator_context.dtype,
                                                         device=self.device).fill_(float('nan'))
-        self.curated_dynamic_reference_image_cache = torch.empty(curated_dynamic_reference_image_cache_shape, dtype=evaluator_context.dtype,
+        self.curated_dynamic_reference_image_cache = torch.empty(curated_dynamic_reference_image_cache_shape, dtype=torch.float,
                                                         device=self.device).fill_(float('nan'))
         self.curated_search_image_cache = torch.empty(curated_search_image_cache_shape, dtype=torch.float,
                                                       device=self.device).fill_(float('nan'))
@@ -183,6 +184,7 @@ class LoRATv2_Phase_2_TrackingPipeline(TrackingPipeline):
             for index, (task_id, image_size) in enumerate(zip(task_ids, image_size_list)):
                 predicted_score = predicted_scores[index].item()
                 predicted_bounding_box = predicted_bounding_boxes[index]
+                bbox_clip_to_image_boundary_(predicted_bounding_box, image_size)
                 self.all_tracking_task_contexts[task_id].curation_parameter_provider.update(
                     predicted_score, predicted_bounding_box, image_size)
                 result.submit(task_id, predicted_bounding_box, predicted_score)
