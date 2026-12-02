@@ -43,7 +43,8 @@ def init_distributed_group_network_context():
                 assert distributed_group_network_contexts[rank] == distributed_group_network_contexts[rank + 1]
 
         group_network_context = tuple(group_network_context)
-        assert len(set(network_context.ip for network_context in group_network_context)) == len(group_network_context)
+        if len(set(network_context.ip for network_context in group_network_context)) != len(group_network_context):
+            print('Warning: the IP addresses of the nodes are not unique')
 
     _context = DistributedGroupNetworkContext(NetworkContext(local_machine_ip, local_machine_hostname), group_network_context)
     return _context

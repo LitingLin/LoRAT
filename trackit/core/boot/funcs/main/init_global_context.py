@@ -171,6 +171,8 @@ def init_global_context(runtime_vars, config: dict):
     if network_context.group is not None:
         print('Distributed Group:')
         host_names = {network_context.ip: network_context.hostname for network_context in network_context.group}
+        if len(host_names) < len(network_context.group):  # nodes with the same IP address: one entry per node
+            host_names = [(context.ip, context.hostname) for context in network_context.group]
         for context in network_context.group:
             print(f'  {context.ip} ({context.hostname})')
     else:

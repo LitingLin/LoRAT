@@ -158,7 +158,11 @@ def _zero_first(site: str, on_local_master: bool, timeout: Optional[timedelta]):
     try:
         yield
     except BaseException as e:  # SystemExit / KeyboardInterrupt included: release the waiters immediately
-        _publish(store, key, f'error:{type(e).__name__}: {e}')
+        try:
+            _publish(store, key, f'error:{type(e).__name__}: {e}')
+        except Exception as publish_error:  # e.g. the store is gone: e stays the exception raised here
+            print(f'distributed barrier {key}: could not publish the failure to the waiting ranks '
+                  f'({type(publish_error).__name__}: {_first_line(publish_error)})', file=sys.stderr)
         raise
     else:
         _publish(store, key, 'ok')
