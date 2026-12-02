@@ -1,8 +1,9 @@
 from dataclasses import dataclass, field
 import os
 import shutil
+import tempfile
 import torch
-from typing import Dict, Optional, List, Sequence
+from typing import Callable, Dict, Optional, List, Sequence
 
 from trackit.miscellanies.slugify import slugify
 from trackit.miscellanies.torch.distributed import is_rank_0_process
@@ -22,35 +23,46 @@ def _create_folder(folder_path: str):
         os.makedirs(folder_path, exist_ok=True)
 
 
-def _copy_file(src: str, dst: str, try_hardlink_first: bool = True):
-    if try_hardlink_first:
-        try:
-            os.link(src, dst)
-            return
-        except OSError:
-            pass
-
-    shutil.copyfile(src, dst)
+def _write_into_folder(folder_path: str, write_fn: Callable[[str], str]) -> str:
+    # A model or state file that several folders get is hard-linked into them (_copy_to_folder), and writing into an
+    # existing file (torch.save and shutil.copyfile truncate it and write in place) would change it in all of them. So
+    # nothing is written at its final path: write_fn writes into a new temporary folder inside folder_path and returns
+    # the path it wrote, then each entry of the temporary folder replaces the one of the same name in folder_path with
+    # os.replace (an existing directory is removed first). Returns the final path of what write_fn returned.
+    temporary_folder_path = tempfile.mkdtemp(prefix='.tmp', dir=folder_path)
+    try:
+        written_path = write_fn(temporary_folder_path)
+        for name in os.listdir(temporary_folder_path):
+            target_path = os.path.join(folder_path, name)
+            if os.path.isdir(target_path) and not os.path.islink(target_path):
+                shutil.rmtree(target_path)
+            os.replace(os.path.join(temporary_folder_path, name), target_path)
+    finally:
+        shutil.rmtree(temporary_folder_path, ignore_errors=True)
+    return os.path.join(folder_path, os.path.relpath(written_path, temporary_folder_path))
 
 
 def _copy_to_folder(src_file_path: str, dst_folder_path: str, try_link_first: bool = True):
     is_directory = os.path.isdir(src_file_path)
     basename = os.path.basename(src_file_path)
-    target_path = os.path.join(dst_folder_path, basename)
 
-    if try_link_first:
-        if not is_directory:
-            try:
-                os.link(src_file_path, target_path)
-                return target_path
-            except OSError:
-                pass
+    def link_or_copy(folder_path: str):
+        target_path = os.path.join(folder_path, basename)
+        if try_link_first:
+            if not is_directory:
+                try:
+                    os.link(src_file_path, target_path)
+                    return target_path
+                except OSError:
+                    pass
 
-    if is_directory:
-        shutil.copytree(src_file_path, target_path)
-    else:
-        shutil.copyfile(src_file_path, target_path)
-    return target_path
+        if is_directory:
+            shutil.copytree(src_file_path, target_path)
+        else:
+            shutil.copyfile(src_file_path, target_path)
+        return target_path
+
+    return _write_into_folder(dst_folder_path, link_or_copy)
 
 _app_state_file_name = 'state.tar'
 
@@ -84,7 +96,7 @@ def _save_model_weight(model_state_saver: model_state_save_fn,
             output_path = _copy_to_folder(dumped_file_paths.model_state_path, output_folder_path)
             print(f'checkpoint: model weight copied from {dumped_file_paths.model_state_path} to {output_path}', flush=True)
         else:
-            output_path = model_state_saver(output_folder_path, exclude_frozen_parameters, exclude_buffers)
+            output_path = _write_into_folder(output_folder_path, lambda folder_path: model_state_saver(folder_path, exclude_frozen_parameters, exclude_buffers))
             print(f'checkpoint: model weight --> {output_path}', flush=True)
             dumped_file_paths.model_state_path = output_path
     dumped_file_paths.model_state_output_folder_paths.append(output_folder_path)
@@ -95,14 +107,18 @@ def _save_application_state(application_state_getter: application_state_save_fn,
     state_file_path = os.path.join(output_folder_path, _app_state_file_name)
     if state_file_path in dumped_file_paths.app_state_file_paths:
         return
-    if len(dumped_file_paths.app_state_file_paths) > 1:
+    if len(dumped_file_paths.app_state_file_paths) > 0:
         if is_rank_0_process():
-            _copy_file(dumped_file_paths.app_state_file_paths[0], state_file_path)
+            _copy_to_folder(dumped_file_paths.app_state_file_paths[0], output_folder_path)
             print(f'checkpoint: app state copied from {dumped_file_paths.app_state_file_paths[0]} to {state_file_path}', flush=True)
     else:
         application_state = application_state_getter(output_folder_path)
         if is_rank_0_process():
-            torch.save(application_state, state_file_path)
+            def save_state(folder_path: str):
+                file_path = os.path.join(folder_path, _app_state_file_name)
+                torch.save(application_state, file_path)
+                return file_path
+            _write_into_folder(output_folder_path, save_state)
             print(f'checkpoint: app state --> {state_file_path}', flush=True)
     dumped_file_paths.app_state_file_paths.append(state_file_path)
 
@@ -199,20 +215,14 @@ class BestCheckpointDumper(_CheckpointDumper_MetricAware):
 
         folder_path = os.path.join(self._output_path, self._get_top_n_folder_name(rank))
 
-        for i in range(self._top_k - 1, rank - 1, -1):
-            if self._top_k_metric_values[i] is None:
-                continue
-
-            this_rank_folder_path = os.path.join(self._output_path, self._get_top_n_folder_name(i))
-
-            if i == self._top_k - 1:
+        if self._top_k_metric_values[self._top_k - 1] is not None:
+            if is_rank_0_process():
+                shutil.rmtree(os.path.join(self._output_path, self._get_top_n_folder_name(self._top_k - 1)))
+        for i in range(self._top_k - 1, rank, -1):
+            if self._top_k_metric_values[i - 1] is not None:
                 if is_rank_0_process():
-                    shutil.rmtree(this_rank_folder_path)
-
-            if i - 1 >= rank:
-                higher_rank_folder_path = os.path.join(self._output_path, self._get_top_n_folder_name(i - 1))
-                if is_rank_0_process():
-                    os.rename(higher_rank_folder_path, this_rank_folder_path)
+                    os.rename(os.path.join(self._output_path, self._get_top_n_folder_name(i - 1)),
+                              os.path.join(self._output_path, self._get_top_n_folder_name(i)))
                 self._top_k_metric_values[i] = self._top_k_metric_values[i - 1]
 
         self._top_k_metric_values[rank] = metric_value
@@ -235,7 +245,7 @@ class BestCheckpointDumper(_CheckpointDumper_MetricAware):
 
     def _get_top_n_folder_name(self, rank: int):
         folder_name = f"best@{self._metric_name_slugified}"
-        if rank > 1:
+        if rank > 0:
             folder_name += f"_top_{rank + 1:0{len(str(self._top_k))}}"
         return folder_name
 

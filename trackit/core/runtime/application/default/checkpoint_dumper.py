@@ -30,7 +30,7 @@ class ApplicationCheckpointDumper:
 
             is_last_epoch = epoch == len(epoch_iterator) - 1
             self._checkpoint_dumper.dump(epoch, is_last_epoch,
-                                         self._epoch_metric_holder.get(epoch - 1),
+                                         self._epoch_metric_holder.get(epoch),
                                          self._model_manager.version,
                                          self._model_manager.save,
                                          self._application_state_getter)
