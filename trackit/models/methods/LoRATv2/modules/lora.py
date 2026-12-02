@@ -34,7 +34,7 @@ class LoRALayer(nn.Module):
             raise ValueError(f'Unknown init method: {init_method}')
 
     def forward(self, x: torch.Tensor):
-        return self.dropout(x) @ self.A.transpose(0, 1) @ self.B.transpose(0, 1)
+        return (self.dropout(x) @ self.A.transpose(0, 1) @ self.B.transpose(0, 1)) * self.scaling
 
 
 class LinearWithLoRA(nn.Module):
@@ -272,10 +272,10 @@ def build_linear_layer_replica_with_lora_adapter(linear: nn.Linear,
     modules = []
     hooker = Hooker(lora_alpha)
     for i in range(num_replica):
-        replica = copy.deepcopy(linear)
         if lora_enable_bits[i]:
             replica = LinearWithLoRA(linear, lora_rank, lora_alpha, lora_dropout)
         else:
+            replica = copy.deepcopy(linear)
             replica._register_load_state_dict_pre_hook(partial(hooker.linear_hook, replica))
         modules.append(replica)
     return nn.ModuleList(modules)
