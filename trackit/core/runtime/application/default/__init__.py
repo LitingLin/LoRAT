@@ -5,7 +5,7 @@ from typing import Optional, Sequence
 
 from tqdm import tqdm
 
-from trackit.miscellanies.torch.distributed import get_world_size
+from trackit.miscellanies.torch.distributed import get_world_size, broadcast_object_from_rank_0
 from trackit.miscellanies.torch.distributed.barrier import torch_distributed_barrier
 from trackit.models import ModelManager
 from trackit.core.runtime.services.event import emit_iteration_begin_event, emit_iteration_end_event, emit_epoch_begin_event, emit_epoch_end_event, emit_start_event, emit_stop_event
@@ -156,6 +156,10 @@ class DefaultApplication:
                         gc.collect()
                         if self._early_stopping_manager is not None and not early_stopped:
                             early_stopped = self._early_stopping_manager.should_stop(epoch_metrics_holder.get(epoch), epoch)
+                            # the evaluation result collector logs its metrics on rank 0 only, so the other ranks may
+                            # not see the monitored metric: all ranks follow rank 0, or rank 0 would leave the epoch
+                            # loop alone
+                            early_stopped = broadcast_object_from_rank_0(early_stopped)
                             if early_stopped:
                                 epoch_iterator.set_total_epochs(epoch + 1)
         finally:

@@ -71,6 +71,15 @@ def is_local_rank_0_process() -> bool:
     return get_local_rank() == 0
 
 
+def broadcast_object_from_rank_0(obj):
+    # every rank gets rank 0's object, broadcast over the auxiliary process group when there is one
+    if get_world_size() == 1:
+        return obj
+    objects = [obj]
+    dist.broadcast_object_list(objects, src=0, group=get_aux_process_group())
+    return objects[0]
+
+
 def _log_info(message: str, dist_backend: str, rank: int, world_size: int, local_rank: int, local_world_size: int):
     sys.stdout.write(f'| [{dist_backend}] [rank ({rank}/{world_size}) node {rank // local_world_size}.{local_rank}] {message}\n')
     sys.stdout.flush()
