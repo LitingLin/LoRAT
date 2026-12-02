@@ -37,4 +37,11 @@ model:
     dropout: 0.
     use_rslora: false
 
-run: !include "../run.yaml"
+# pos_embed is frozen and the token type embeddings are off, so no trainable parameter matches the "embed" weight decay
+# rule of the run file; this config keeps only its zero_1d_param_weight_decay rule
+run: !combine
+  __base__: !include "../run.yaml"
+  __mixin__:
+    - path: "runner.train.optimization.optimizer.per_parameter"
+      value:
+        - type: "zero_1d_param_weight_decay"
