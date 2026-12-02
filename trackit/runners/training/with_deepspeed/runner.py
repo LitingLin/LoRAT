@@ -11,11 +11,22 @@ from trackit.miscellanies.torch.distributed import is_rank_0_process
 from trackit.miscellanies.torch.distributed.reduce_dict import reduce_dict_async
 from trackit.models import ModelManager, _state_dict_exclude
 from trackit.runners import Runner
+from trackit.criteria import CriterionOutput
 from trackit.criteria.builder import build_criterion
 from ..common.optimization.optimizer.per_parameter_options.apply import parse_optimizer_per_params_config
 from ..default.model_wrapper import ModelWithCriterion
 from ..default.utils import get_loss_metrics
 import deepspeed
+
+
+class ModelWithCriterionTupleOutput(ModelWithCriterion):
+    # The module the DeepSpeed engine wraps. Under ZeRO stage 3, DeepSpeed fetches a module's partitioned parameters
+    # for the backward pass through hooks on the tensors the module returns, which it finds in tensors, lists, tuples
+    # and dicts only, not in a CriterionOutput: the criterion output's fields are returned in the tuple, and the
+    # runner rebuilds the CriterionOutput.
+    def forward(self, samples, targets):
+        output, criterion_output = super().forward(samples, targets)
+        return output, criterion_output.loss, criterion_output.metrics, criterion_output.extra_metrics
 
 
 class DeepSpeedTrainer(Runner):
@@ -49,7 +60,7 @@ class DeepSpeedTrainer(Runner):
             dtype = data_context.dtype
             model = model_manager.create_unmanaged(self._device, dtype)
             criterion = build_criterion(self._criterion_config, self._device, dtype)
-            model_with_criterion = ModelWithCriterion(model, criterion)
+            model_with_criterion = ModelWithCriterionTupleOutput(model, criterion)
             optimizer_param_groups = None
             if self._model_per_parameter_optimization_config is not None or self._criterion_per_parameter_optimization_config is not None:
                 optimizer_param_groups_config = {
@@ -120,7 +131,8 @@ class DeepSpeedTrainer(Runner):
             for data_pipeline in data_pipeline_on_main_process:
                 data: TrainData = data_pipeline.pre_process(data)
         if self.is_train:
-            model_output, criterion_output = self.engine(data.input, data.target)
+            model_output, *criterion_output_fields = self.engine(data.input, data.target)
+            criterion_output = CriterionOutput(*criterion_output_fields)
         else:
             if self._deepspeed_fp16_enabled:
                 amp_fn = torch.amp.autocast(self._device.type, enabled=True, dtype=torch.float16)
@@ -178,7 +190,16 @@ class DeepSpeedStateContext:
         return self._dumped
 
     def state_dict(self, exclude_frozen_params: bool, exclude_buffers: bool = True) -> dict:
-        state_dict = self.engine.module_state_dict(exclude_frozen_parameters=exclude_frozen_params)
+        if self.engine.zero_optimization_partition_weights():
+            # ZeRO stage 3 partitions the parameters: each rank holds a shard of each, and a parameter of the module is
+            # an empty tensor unless DeepSpeed has gathered it. They are gathered on every rank, a collective (every
+            # rank calls this at the same point: the val task's rebuild, an evaluation runner creating its model), and
+            # copied before the context partitions them again.
+            with deepspeed.zero.GatheredParameters(list(self.engine.module.parameters())):
+                state_dict = self.engine.module_state_dict(exclude_frozen_parameters=exclude_frozen_params)
+                state_dict = {k: v.clone() if isinstance(v, torch.Tensor) else v for k, v in state_dict.items()}
+        else:
+            state_dict = self.engine.module_state_dict(exclude_frozen_parameters=exclude_frozen_params)
         # DeepSpeed has excluded the frozen parameters
         state_dict = _state_dict_exclude(self.engine.module, state_dict, False, exclude_buffers)
         state_dict = {k[len('model.'):]: v for k, v in state_dict.items() if k.startswith('model.')}
