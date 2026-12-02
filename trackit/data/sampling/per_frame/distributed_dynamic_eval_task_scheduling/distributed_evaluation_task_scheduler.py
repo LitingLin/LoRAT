@@ -138,7 +138,7 @@ class _DistributedTrackerEvaluationTaskDynamicScheduler_APIGatewayCallback:
 
 
 class DistributedTrackerEvaluationTaskDynamicSchedulerServer(ServerLauncher):
-    def __init__(self, socket_address: str, key: str,
+    def __init__(self, socket_address: str, key: bytes,
                  scheduler: DistributedTrackerEvaluationTaskDynamicScheduler, batch_size: int, initialize: bool):
         super(DistributedTrackerEvaluationTaskDynamicSchedulerServer, self).__init__(
             socket_address, key,
@@ -146,7 +146,7 @@ class DistributedTrackerEvaluationTaskDynamicSchedulerServer(ServerLauncher):
 
 
 class DistributedTrackerEvaluationTaskDynamicSchedulerClient:
-    def __init__(self, socket_address: str, key: str):
+    def __init__(self, socket_address: str, key: bytes):
         self._client = Client(socket_address, key)
 
     def get_next_batch(self, rank_id: int, rank_iteration: int) -> Optional[Tuple[EvaluationTask, ...]]:

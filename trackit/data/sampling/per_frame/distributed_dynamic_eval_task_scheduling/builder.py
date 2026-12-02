@@ -1,3 +1,5 @@
+import secrets
+from datetime import timedelta
 from typing import Sequence, Optional
 import numpy as np
 from tabulate import tabulate
@@ -5,7 +7,7 @@ from trackit.data.source import TrackingDataset
 from trackit.core.runtime.build_context import BuildContext
 from .distributed_evaluation_task_scheduler import DistributedTrackerEvaluationTaskDynamicSchedulerServer, DistributedTrackerEvaluationTaskDynamicSchedulerClient, SequenceOrder, DistributedTrackerEvaluationTaskDynamicScheduler
 from trackit.data.utils.data_source_matcher.builder import build_data_source_matcher
-from trackit.miscellanies.torch.distributed import is_rank_0_process, get_world_size
+from trackit.miscellanies.torch.distributed import is_rank_0_process, get_world_size, is_dist_initialized
 from trackit.data.context.variable.eval import DatasetEvaluationTask
 
 
@@ -65,6 +67,23 @@ def adjust_max_batch_size(number_of_tasks: int, max_batch_size: int, world_size:
     return max_batch_size
 
 
+def _get_shared_random_key(server_address: str) -> bytes:
+    # the key of the server and its clients, whose messages carry an HMAC under it: 32 random bytes from rank 0,
+    # which the other ranks read from the c10d store, waiting for rank 0 up to 30 minutes (rank 0 profiles the
+    # model before it builds the data pipelines); it is not printed or written anywhere
+    if not is_dist_initialized():
+        return secrets.token_bytes(32)
+    from torch.distributed.distributed_c10d import _get_default_store
+    store = _get_default_store()
+    store_key = f'trackit.dynamic_scheduler_key/{server_address}'
+    if is_rank_0_process():
+        key = secrets.token_bytes(32)
+        store.set(store_key, key)
+        return key
+    store.wait([store_key], timedelta(minutes=30))
+    return store.get(store_key)
+
+
 def build_distributed_tracker_evaluation_task_dynamic_scheduler(datasets: Sequence[TrackingDataset], sampler_config: dict, max_batch_size: int, number_of_workers: int, build_context: BuildContext):
     assert sampler_config['type'] == 'distributed_dynamic_scheduling'
     persistent = True
@@ -73,7 +92,7 @@ def build_distributed_tracker_evaluation_task_dynamic_scheduler(datasets: Sequen
         sampling_orchestrator_server_address = f'tcp://{build_context.master_node_ip_addr}:{build_context.instance_specific_rng.integers(10000, 50000)}'
     else:
         sampling_orchestrator_server_address = sampler_config['listen_address']
-    key = build_context.run_id
+    key = _get_shared_random_key(sampling_orchestrator_server_address)
 
     repeat_times = _get_dataset_repeat_times(sampler_config.get('repeat_times', None), datasets)
     _print_dynamic_scheduler_info(sampling_orchestrator_server_address, datasets, repeat_times)

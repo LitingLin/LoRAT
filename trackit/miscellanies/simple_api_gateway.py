@@ -5,6 +5,11 @@ import zmq
 from zmq import Context
 import multiprocessing
 import pickle
+import hashlib
+import hmac
+import signal
+import time
+import traceback
 import psutil
 
 
@@ -72,6 +77,26 @@ class Response:
         self.body = body
 
 
+# how long a closed socket keeps trying to deliver its messages; with ZeroMQ's default (-1: forever), terminating
+# the context blocked for good when the other side was gone
+_LINGER_MS = 1000
+
+
+def _digest(key: bytes, payload: bytes) -> bytes:
+    return hmac.new(key, payload, hashlib.sha256).digest()
+
+
+def _pack(key: bytes, obj) -> list:
+    # a message has two frames: the HMAC-SHA256 of the pickled object under the key, then the pickled object
+    payload = pickle.dumps(obj)
+    return [_digest(key, payload), payload]
+
+
+def _is_authentic(key: bytes, frames: list) -> bool:
+    # checked before a message is unpickled: unpickling runs whatever code the pickle names
+    return len(frames) == 2 and hmac.compare_digest(_digest(key, frames[1]), frames[0])
+
+
 def _event_loop(socket_address, key, callback, parent_pid: Optional[int]):
     interrupt = False
     if sys.platform == 'win32':
@@ -101,7 +126,7 @@ def _event_loop(socket_address, key, callback, parent_pid: Optional[int]):
 
             while True:
                 try:
-                    raw_command = socket.recv(copy=False)
+                    frames = socket.recv_multipart()
                 except zmq.error.Again:
                     if parent_pid is not None:
                         if not psutil.pid_exists(parent_pid):
@@ -109,34 +134,38 @@ def _event_loop(socket_address, key, callback, parent_pid: Optional[int]):
                     if interrupt:
                         break
                     continue
+                # a REP socket answers each request before it can receive the next: every path below answers or
+                # ends the loop
+                if not _is_authentic(key, frames):
+                    socket.send_multipart(_pack(key, (403,)))
+                    continue
                 try:
-                    command = pickle.loads(raw_command.bytes)
+                    command = pickle.loads(frames[1])
                 except Exception as e:
                     print(f'Failed to unpickle command. Error: {e}')
+                    socket.send_multipart(_pack(key, (400,)))
                     continue
 
-                if not isinstance(command, tuple) and len(command) != 2:
-                    print(f'Invalid command: {command}')
-                    socket.send(pickle.dumps((400,)), copy=False)
-                    continue
-
-                if command[0] != key:
-                    socket.send(pickle.dumps((403,)), copy=False)
-                    continue
-
-                command = command[1]
-
-                if command == 'hello':
-                    socket.send(pickle.dumps((200,)), copy=False)
-                elif command == 'shutdown':
-                    break
-                else:
-                    response = Response()
-                    callback(command, response)
-                    socket.send(pickle.dumps((response.status_code, response.body)), copy=False)
+                try:
+                    if command == 'hello':
+                        reply = _pack(key, (200,))
+                    elif command == 'shutdown':
+                        break
+                    else:
+                        response = Response()
+                        callback(command, response)
+                        reply = _pack(key, (response.status_code, response.body))
+                except Exception as e:
+                    traceback.print_exc()
+                    reply = _pack(key, (500, f'{type(e).__name__}: {e}'))
+                socket.send_multipart(reply)
 
 
-def _server_entry(socket_address: str, key: str, callback, parent_pid: Optional[int] = None):
+def _server_entry(socket_address: str, key: bytes, callback, parent_pid: Optional[int] = None):
+    if sys.platform != 'win32':
+        # a Ctrl-C in the terminal reaches this process too (same process group); it keeps serving until the main
+        # process, handling that Ctrl-C, asks it to stop (or exits: see parent_pid)
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
     if isinstance(callback, CallbackFactory):
         callback = callback()
 
@@ -144,7 +173,7 @@ def _server_entry(socket_address: str, key: str, callback, parent_pid: Optional[
 
 
 class ServerLauncher:
-    def __init__(self, socket_address: str, key: str, callback):
+    def __init__(self, socket_address: str, key: bytes, callback):
         self.socket_address = socket_address
         self.key = key
         self.callback = callback
@@ -169,43 +198,67 @@ class ServerLauncher:
     def is_launched(self):
         return self.stopped is False
 
-    def launch(self, wait_for_ready=True):
+    def launch(self, wait_for_ready=True, ready_timeout=300):
         assert self.stopped is not False
         self.process = multiprocessing.Process(target=_server_entry, args=(self.socket_address, self.key, self.callback, os.getpid()))
         self.process.start()
         if wait_for_ready:
-            ctx = Context()
-            with ctx:
-                socket = ctx.socket(zmq.REQ)
-                with socket:
-                    socket.connect(self.socket_address)
-                    socket.send_pyobj((self.key, 'hello'))
-                    recv = socket.recv_pyobj()
-            if not isinstance(recv, tuple) or recv[0] != 200:
-                self.process.kill()
-                raise Exception('Unexpected value')
+            try:
+                self._wait_for_ready(ready_timeout)
+            except BaseException:
+                if self.process.exitcode is None:
+                    self.process.kill()
+                self.process.join()
+                self.process.close()
+                self.process = None
+                raise
         self.stopped = False
+
+    def _wait_for_ready(self, timeout):
+        ctx = Context()
+        with ctx:
+            socket = ctx.socket(zmq.REQ)
+            socket.setsockopt(zmq.LINGER, _LINGER_MS)
+            with socket:
+                socket.connect(self.socket_address)
+                socket.send_multipart(_pack(self.key, 'hello'))
+                deadline = time.monotonic() + timeout
+                while not socket.poll(100):  # meanwhile, the server process may have exited (address in use)
+                    if self.process.exitcode is not None:
+                        raise RuntimeError(f'Server process exited with code {self.process.exitcode} before '
+                                           f'answering at {self.socket_address}')
+                    if time.monotonic() > deadline:
+                        raise TimeoutError(f'Server process did not answer at {self.socket_address} within '
+                                           f'{timeout} s')
+                frames = socket.recv_multipart()
+        recv = pickle.loads(frames[1]) if _is_authentic(self.key, frames) else None
+        if not isinstance(recv, tuple) or recv[0] != 200:
+            raise Exception('Unexpected value')
 
     def stop(self, wait_for_stop=True, waiting_timeout=5):
         if self.stopped is False:
-            ctx = Context()
-            with ctx:
-                socket = ctx.socket(zmq.REQ)
-                with socket:
-                    socket.connect(self.socket_address)
-                    socket.send_pyobj((self.key, 'shutdown'))
-            if wait_for_stop:
-                self.process.join(waiting_timeout)
-                if self.process.exitcode is None:
-                    self.process.kill()
-                    print('Timeout when waiting for server process to exit. Killed.')
-                self.process.close()
-                del self.process
-            self.stopped = True
+            try:
+                ctx = Context()
+                with ctx:
+                    socket = ctx.socket(zmq.REQ)
+                    socket.setsockopt(zmq.LINGER, _LINGER_MS)
+                    with socket:
+                        socket.connect(self.socket_address)
+                        socket.send_multipart(_pack(self.key, 'shutdown'))
+                if wait_for_stop:
+                    self.process.join(waiting_timeout)
+                    if self.process.exitcode is None:
+                        self.process.kill()
+                        print('Timeout when waiting for server process to exit. Killed.')
+                        self.process.join()
+                    self.process.close()
+                    del self.process
+            finally:
+                self.stopped = True
 
 
 class Client:
-    def __init__(self, socket_address: str, key: str):
+    def __init__(self, socket_address: str, key: bytes):
         self.socket_address = socket_address
         self.key = key
 
@@ -213,6 +266,7 @@ class Client:
         if not hasattr(self, 'socket'):
             self.ctx = zmq.Context()
             self.socket = self.ctx.socket(zmq.REQ)
+            self.socket.setsockopt(zmq.LINGER, _LINGER_MS)
             self.socket.connect(self.socket_address)
 
     def start(self):
@@ -229,11 +283,15 @@ class Client:
 
     def __call__(self, *args):
         self._initialize()
-        self.socket.send_pyobj((self.key, args))
-        response = self.socket.recv_pyobj()
+        self.socket.send_multipart(_pack(self.key, args))
+        frames = self.socket.recv_multipart()
+        if not _is_authentic(self.key, frames):
+            raise RuntimeError(f'response from {self.socket_address} failed authentication (a server with another key)')
+        response = pickle.loads(frames[1])
         if not isinstance(response, tuple):
             raise RuntimeError('unexpected response')
         if response[0] < 200 or response[0] >= 300:
-            raise RuntimeError(f'remote procedure failed with code {response[0]}')
+            raise RuntimeError(f'remote procedure failed with code {response[0]}'
+                               + (f': {response[1]}' if len(response) > 1 else ''))
         else:
             return response[1]
